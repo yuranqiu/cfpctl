@@ -2,10 +2,6 @@ version: 2
 
 project_name: cfpctl
 
-before:
-  hooks:
-    - go mod tidy
-
 builds:
   - id: cfpctl
     main: .
@@ -27,14 +23,14 @@ builds:
 
 archives:
   - id: default
-    format: tar.gz
+    formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
-        format: zip
+        formats: [zip]
     files:
       - README.md
-      - LICENSE*
+      - README.zh-CN.md
 
 checksum:
   name_template: "checksums.txt"
@@ -55,44 +51,5 @@ release:
   prerelease: auto
   header: |
     ## cfpctl {{ .Version }}
-    
+
     Conference deadlines, without leaving your terminal.
-
-brews:
-  - name: cfpctl
-    repository:
-      owner: yuranqiu
-      name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-    homepage: https://github.com/yuranqiu/cfpctl
-    description: Conference deadline tracker for researchers
-    license: MIT
-    test: |
-      system "#{bin}/cfpctl version"
-    install: |
-      bin.install "cfpctl"
-
-scoops:
-  - name: cfpctl
-    repository:
-      owner: yuranqiu
-      name: scoop-bucket
-      token: "{{ .Env.SCOOP_BUCKET_TOKEN }}"
-    homepage: https://github.com/yuranqiu/cfpctl
-    description: Conference deadline tracker for researchers
-    license: MIT
-
-nfpms:
-  - id: cfpctl
-    package_name: cfpctl
-    vendor: cfpctl
-    homepage: https://github.com/yuranqiu/cfpctl
-    maintainer: cfpctl maintainers
-    description: Conference deadline tracker for researchers
-    license: MIT
-    formats:
-      - deb
-      - rpm
-    contents:
-      - src: ./README.md
-        dst: /usr/share/doc/cfpctl/README.md

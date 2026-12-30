@@ -2,9 +2,14 @@ name: Daily Official Data Update
 
 on:
   schedule:
-    # 00:00 UTC / 08:00 Asia/Shanghai; GitHub may delay scheduled runs.
-    - cron: '0 0 * * *'
+    # 00:17 UTC / 08:17 Asia/Shanghai; GitHub may delay scheduled runs.
+    - cron: '17 0 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate changes and upload reports only
+        type: boolean
+        default: true
 
 # The application repository is only a source of updater code.
 permissions:
@@ -20,7 +25,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout default branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -35,7 +40,7 @@ jobs:
           fi
 
       - name: Checkout maintained data repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: yuranqiu/cfpctl-data
           ref: main
@@ -44,7 +49,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip
@@ -57,7 +62,7 @@ jobs:
         run: python -m unittest discover -s scripts/tests
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
@@ -81,7 +86,8 @@ jobs:
       # The action maintains one PR in cfpctl-data and closes stale no-change PRs.
       - name: Create or update data pull request
         id: pull-request
-        uses: peter-evans/create-pull-request@v7
+        if: github.event_name == 'schedule' || !inputs.dry_run
+        uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.CFPCTL_DATA_TOKEN }}
           path: .upstream/cfpctl-data
@@ -119,7 +125,7 @@ jobs:
 
       - name: Upload official update report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: official-update-report
           path: |
@@ -127,4 +133,4 @@ jobs:
             ${{ runner.temp }}/official-report.md
             ${{ runner.temp }}/official-pages/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 30

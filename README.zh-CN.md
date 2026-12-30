@@ -70,7 +70,7 @@ cfpctl validate --data-dir ../cfpctl-data
 
 ## 开发与每日更新
 
-Go 版本见 `go.mod`，CI 使用 Python 3.12。在相邻目录克隆数据仓后执行以下命令。
+Go 版本见 `go.mod`，CI 使用 Python 3.12 和 3.14。在相邻目录克隆数据仓后执行以下命令。
 
 ```sh
 go vet ./...

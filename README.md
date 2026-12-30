@@ -70,7 +70,7 @@ cfpctl validate --data-dir ../cfpctl-data
 
 ## Development and daily updates
 
-Use the Go version in `go.mod` and Python 3.12 as in CI. Clone the data repository alongside this repository.
+Use the Go version in `go.mod` and Python 3.12 or 3.14 as in CI. Clone the data repository alongside this repository.
 
 ```sh
 go vet ./...

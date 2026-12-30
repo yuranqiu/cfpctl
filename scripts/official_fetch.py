@@ -71,6 +71,8 @@ class WebsiteFetcher:
             except Exception as exc:
                 retry = ((isinstance(exc, HTTPError) and exc.code in (429, 500, 502, 503, 504))
                          or (not isinstance(exc, HTTPError) and isinstance(exc, (URLError, TimeoutError, ConnectionError))))
+                if isinstance(exc, HTTPError):
+                    exc.close()
                 if attempt == 0 and retry:
                     time.sleep(1)
                     continue

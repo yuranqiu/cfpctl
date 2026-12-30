@@ -43,7 +43,7 @@ class ExplicitTimeTests(unittest.TestCase):
         for text in ('23:59', '23:59 PT', 'UTC', '5 PM UTC+15', '5 PM UTC+14:30',
                      '5 PM UTCfoo', '5 PM UTC+5.5', '5 PM EST AoE',
                      '5 PM GMT+05:99', '5 PM UTC+5:3', '5 PM UTC+12345',
-                     '23:59 UTC or 22:00 UTC', '5 PM UTC / 6 PM', '24:00 UTC',
+                     '23:59 UTC or 22:00 UTC', '5 PM UTC / 6 PM', '24:00 UTC', '24:00:00 AoE',
                      '12:60 UTC', '13 PM UTC', '5 PM AoE UTC', '12:00:99 UTC'):
             with self.subTest(text=text):
                 self.assertIsNone(parse_timestamp(text, '2026-09-03'))

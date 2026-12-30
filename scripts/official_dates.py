@@ -3,7 +3,7 @@
 No year or timezone is inferred from the machine's locale or current date.
 """
 import re
-from datetime import date as calendar_date, datetime
+from datetime import date as calendar_date
 
 _MONTH = r'(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?'
 _DAY = r'\d{1,2}(?:st|nd|rd|th)?'
@@ -110,9 +110,7 @@ def parse_timestamp(block, date, aoe=False):
         if not 1 <= hour <= 12:
             return None
         hour = hour % 12 + (12 if period.upper() == 'PM' else 0)
-    value = f'{date}T{hour:02}:{minute:02}:{second:02}{offsets[0]}'
-    try:
-        datetime.fromisoformat(value)
-    except ValueError:
+    # Some Python versions normalize 24:00 to the next day. A CFP must be unambiguous.
+    if hour > 23 or minute > 59 or second > 59:
         return None
-    return value
+    return f'{date}T{hour:02}:{minute:02}:{second:02}{offsets[0]}'

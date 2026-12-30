@@ -133,7 +133,8 @@
   - name: '2025'
     deadline: '2025-05-16T12:00:00-12:00'
   - name: '2026'
-    deadline: '2026-05-22T11:59:59-12:00'
+    deadline: '2026-05-21T23:59:00-12:00'
+    notification: '2026-08-14'
 - name: BlockSys
   slug: blocksys
   rank:
@@ -457,6 +458,7 @@
   - name: '2027'
     abstract: '2026-11-25T23:59:59-12:00'
     deadline: '2026-12-02T23:59:59-12:00'
+    notification: '2027-03-18'
   accept_rate: 19.8%(65/329 26')
 - name: ESORICS
   slug: esorics
@@ -519,6 +521,7 @@
     deadline: '2025-10-02T23:59:59-12:00'
   - name: '2027'
     deadline: '2026-09-17T23:59:59-12:00'
+    notification: '2027-01-18'
   accept_rate: 21.0%(142/675 26')
 - name: EuroS&P
   slug: euros&p
@@ -909,6 +912,7 @@
     deadline: '2025-10-24T23:59:59-12:00'
   - name: '2027'
     deadline: '2026-08-16T23:59:59-12:00'
+    notification: '2026-11-26'
   accept_rate: 25.1%(65/259 26')
 - name: RAID
   slug: raid
@@ -932,6 +936,7 @@
     deadline: '2025-04-24T23:59:59-12:00'
   - name: '2026'
     deadline: '2026-04-16T23:59:59-12:00'
+    notification: '2026-07-10'
   accept_rate: 19.2%(59/307 26')
 - name: S&P
   slug: s&p
@@ -979,12 +984,14 @@
   - name: '2026'
     abstract: '2025-11-06T23:59:59-12:00'
     deadline: '2025-11-13T23:59:59-12:00'
-  - name: '2027'
+  - name: 2027 Cycle 1
     abstract: '2026-06-04T23:59:59-12:00'
     deadline: '2026-06-11T23:59:59-12:00'
-  - name: '2027'
+    notification: '2026-09-11'
+  - name: 2027 Cycle 2
     abstract: '2026-11-10T23:59:59-12:00'
     deadline: '2026-11-17T23:59:59-12:00'
+    notification: '2027-03-05'
 - name: SAC
   slug: sac
   rank:

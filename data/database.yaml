@@ -264,10 +264,10 @@
     deadline: '2025-06-18T17:00:00-07:00'
   - name: '2026'
     deadline: '2025-10-27T17:00:00-07:00'
-  - name: '2027'
-    deadline: '2026-06-11T17:00:00-12:00'
-  - name: '2027'
-    deadline: '2026-11-11T17:00:00-12:00'
+  - name: 2027 First Round
+    deadline: '2026-06-11T17:00:00-07:00'
+  - name: 2027 Second Round
+    deadline: '2026-11-11T17:00:00-08:00'
   accept_rate: 25.4%(376/1481 24')
 - name: ICDM
   slug: icdm
@@ -532,6 +532,7 @@
   - name: '2027'
     abstract: '2027-01-14T23:59:59-12:00'
     deadline: '2027-01-21T23:59:59-12:00'
+    notification: '2027-04-05'
   accept_rate: 20.2%(160/791 24')
 - name: SIGKDD
   slug: sigkdd
@@ -564,9 +565,14 @@
   - name: '2026'
     abstract: '2026-02-01T23:59:59-12:00'
     deadline: '2026-02-08T23:59:59-12:00'
-  - name: '2027'
+  - name: 2027 Research Cycle 1
     abstract: '2026-07-19T23:59:59-12:00'
     deadline: '2026-07-26T23:59:59-12:00'
+    notification: '2026-11-14'
+  - name: 2027 Research Cycle 2
+    abstract: '2027-01-18T23:59:59-12:00'
+    deadline: '2027-01-25T23:59:59-12:00'
+    notification: '2027-05-03'
   accept_rate: 20.1%(411/2046 24')
 - name: SIGMOD
   slug: sigmod

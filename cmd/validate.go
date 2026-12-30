@@ -3,9 +3,9 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/cfpctl/cfpctl/internal/ui"
-	"github.com/cfpctl/cfpctl/internal/validate"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/ui"
+	"github.com/yuranqiu/cfpctl/internal/validate"
 )
 
 var validateCmd = &cobra.Command{

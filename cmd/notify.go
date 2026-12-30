@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/notify"
-	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/notify"
+	"github.com/yuranqiu/cfpctl/internal/ui"
 )
 
 var notifyCmd = &cobra.Command{
@@ -17,11 +17,11 @@ var notifyCmd = &cobra.Command{
 
 Supported channels:
   - Telegram: Bot API notifications
-  - Webhook:  Generic HTTP POST (Slack, Discord, custom)
+  - Webhook:  Generic JSON POST over HTTPS
 
 Examples:
   cfpctl notify setup telegram --token <BOT_TOKEN> --chat-id <CHAT_ID>
-  cfpctl notify setup webhook --url https://hooks.slack.com/...
+  cfpctl notify setup webhook --url https://example.org/notifications
   cfpctl notify test
   cfpctl notify status`,
 }

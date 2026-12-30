@@ -1,5 +1,5 @@
 BINARY   := cfpctl
-MODULE   := github.com/cfpctl/cfpctl
+MODULE   := github.com/yuranqiu/cfpctl
 VERSION  ?= dev
 COMMIT   := $(shell git rev-parse --short HEAD 2>/dev/null || echo "none")
 DATE     := $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
@@ -15,7 +15,7 @@ DOCKER_RUN   := docker run --rm -v $(CURDIR):/app -w /app $(DOCKER_IMAGE)
 
 # Build using local Go
 build:
-	go build -ldflags "$(LDFLAGS)" -o bin/$(BINARY) .
+	go build -ldflags "$(LDFLAGS)" -o bin/$(BINARY)$(shell go env GOEXE) .
 
 # Build inside Docker (no local Go needed)
 docker-build:

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/cfpctl/cfpctl/cmd"
+	"github.com/yuranqiu/cfpctl/cmd"
 )
 
 func main() {

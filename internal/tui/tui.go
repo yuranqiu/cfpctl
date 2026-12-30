@@ -8,11 +8,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/cfpctl/cfpctl/internal/model"
-	"github.com/cfpctl/cfpctl/internal/store"
-	"github.com/cfpctl/cfpctl/internal/watchlist"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/yuranqiu/cfpctl/internal/model"
+	"github.com/yuranqiu/cfpctl/internal/store"
+	"github.com/yuranqiu/cfpctl/internal/watchlist"
 )
 
 // Styles
@@ -483,14 +483,14 @@ func (m Model) renderDetail() string {
 			}
 			b.WriteString(fmt.Sprintf("    └─ %s\n", label))
 			if t.Abstract != nil {
-				b.WriteString(fmt.Sprintf("       Abstract:     %s\n", t.Abstract.Format("2006-01-02")))
+				b.WriteString(fmt.Sprintf("       Abstract:     %s\n", t.Abstract.Format(time.RFC3339)))
 			}
 			remaining := t.Deadline.Sub(now)
 			if remaining > 0 {
 				b.WriteString(fmt.Sprintf("       Submission:   %s  (%s)\n",
-					t.Deadline.Format("2006-01-02"), model.FormatDuration(remaining)))
+					t.Deadline.Format(time.RFC3339), model.FormatDuration(remaining)))
 			} else {
-				b.WriteString(fmt.Sprintf("       Submission:   %s  (passed)\n", t.Deadline.Format("2006-01-02")))
+				b.WriteString(fmt.Sprintf("       Submission:   %s  (passed)\n", t.Deadline.Format(time.RFC3339)))
 			}
 			if t.Notification != nil {
 				b.WriteString(fmt.Sprintf("       Notification: %s\n", t.Notification.Format("2006-01-02")))

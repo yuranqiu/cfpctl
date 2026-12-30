@@ -5,9 +5,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/store"
-	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/store"
+	"github.com/yuranqiu/cfpctl/internal/ui"
 )
 
 var statsCmd = &cobra.Command{

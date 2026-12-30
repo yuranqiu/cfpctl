@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cfpctl/cfpctl/internal/store"
-	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/store"
+	"github.com/yuranqiu/cfpctl/internal/ui"
 )
 
 var listCmd = &cobra.Command{

@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/local"
-	"github.com/cfpctl/cfpctl/internal/store"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/local"
+	"github.com/yuranqiu/cfpctl/internal/store"
 )
 
 const archiveURL = "https://codeload.github.com/yuranqiu/cfpctl-data/zip/refs/heads/main"

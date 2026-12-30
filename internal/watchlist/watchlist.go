@@ -4,7 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cfpctl/cfpctl/internal/local"
+	"github.com/yuranqiu/cfpctl/internal/local"
 	"gopkg.in/yaml.v3"
 )
 

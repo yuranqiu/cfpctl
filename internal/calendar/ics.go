@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/cfpctl/cfpctl/internal/model"
+	"github.com/yuranqiu/cfpctl/internal/model"
 )
 
 // Event represents a single calendar event for ICS generation.

@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/calendar"
-	"github.com/cfpctl/cfpctl/internal/remind"
-	"github.com/cfpctl/cfpctl/internal/store"
-	"github.com/cfpctl/cfpctl/internal/ui"
-	"github.com/cfpctl/cfpctl/internal/watchlist"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/calendar"
+	"github.com/yuranqiu/cfpctl/internal/remind"
+	"github.com/yuranqiu/cfpctl/internal/store"
+	"github.com/yuranqiu/cfpctl/internal/ui"
+	"github.com/yuranqiu/cfpctl/internal/watchlist"
 )
 
 var calendarCmd = &cobra.Command{

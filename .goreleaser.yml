@@ -21,9 +21,9 @@ builds:
       - arm64
     ldflags:
       - -s -w
-      - -X github.com/cfpctl/cfpctl/cmd.version={{.Version}}
-      - -X github.com/cfpctl/cfpctl/cmd.commit={{.Commit}}
-      - -X github.com/cfpctl/cfpctl/cmd.date={{.Date}}
+      - -X github.com/yuranqiu/cfpctl/cmd.version={{.Version}}
+      - -X github.com/yuranqiu/cfpctl/cmd.commit={{.Commit}}
+      - -X github.com/yuranqiu/cfpctl/cmd.date={{.Date}}
 
 archives:
   - id: default

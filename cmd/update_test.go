@@ -13,8 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cfpctl/cfpctl/data"
-	"github.com/cfpctl/cfpctl/internal/store"
+	"github.com/yuranqiu/cfpctl/data"
+	"github.com/yuranqiu/cfpctl/internal/model"
+	"github.com/yuranqiu/cfpctl/internal/store"
 )
 
 func snapshot(t *testing.T, omit string) []byte {
@@ -123,5 +124,18 @@ func TestDiffTracksAbstractAndSkipsExpiry(t *testing.T) {
 	changes := compareSnapshots([]snapshotEntry{old, {Slug: "past", Deadline: "2026-01-01T12:00:00Z"}}, []snapshotEntry{next}, now)
 	if len(changes) != 1 || !strings.Contains(changes[0].track, "abstract") {
 		t.Fatalf("%+v", changes)
+	}
+}
+
+func TestShowYearUsesEditionBeforeCalendarYear(t *testing.T) {
+	cycle := model.ParsedCycle{Name: "2027 Research Cycle 1", Tracks: []model.ParsedTrack{
+		{Deadline: time.Date(2026, 7, 26, 23, 59, 59, 0, model.AoE)},
+	}}
+	if len(tracksByYear(cycle, 2027)) != 1 || len(tracksByYear(cycle, 2026)) != 0 {
+		t.Fatal("mixed edition and calendar year")
+	}
+	cycle.Name = "Research Round 1"
+	if len(tracksByYear(cycle, 2026)) != 1 {
+		t.Fatal("missing calendar-year fallback")
 	}
 }

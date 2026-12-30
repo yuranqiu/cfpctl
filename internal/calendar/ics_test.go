@@ -1,7 +1,7 @@
 package calendar
 
 import (
-	"github.com/cfpctl/cfpctl/internal/model"
+	"github.com/yuranqiu/cfpctl/internal/model"
 	"strings"
 	"testing"
 	"time"

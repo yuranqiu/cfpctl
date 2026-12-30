@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/model"
-	"github.com/cfpctl/cfpctl/internal/store"
-	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/model"
+	"github.com/yuranqiu/cfpctl/internal/store"
+	"github.com/yuranqiu/cfpctl/internal/ui"
 )
 
 type timelineEvent struct {

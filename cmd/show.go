@@ -2,13 +2,15 @@ package cmd
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/model"
-	"github.com/cfpctl/cfpctl/internal/store"
-	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/model"
+	"github.com/yuranqiu/cfpctl/internal/store"
+	"github.com/yuranqiu/cfpctl/internal/ui"
 )
 
 var showCmd = &cobra.Command{
@@ -42,7 +44,7 @@ var showCmd = &cobra.Command{
 }
 
 func init() {
-	showCmd.Flags().Int("year", 0, "Show data for a specific year (e.g., --year 2025)")
+	showCmd.Flags().Int("year", 0, "Filter by edition year, or submission year for unnamed editions")
 	rootCmd.AddCommand(showCmd)
 }
 
@@ -169,13 +171,13 @@ func printTrackTimes(t model.ParsedTrack, now time.Time, isNext bool) {
 	if t.Abstract != nil {
 		fmt.Printf("      %-14s %s\n",
 			ui.MutedStyle.Render("Abstract"),
-			t.Abstract.Format("2006-01-02"))
+			t.Abstract.Format(time.RFC3339))
 	}
 
-	deadlineStr := t.Deadline.Format("2006-01-02")
+	deadlineStr := t.Deadline.Format(time.RFC3339)
 	if isNext {
 		remaining := t.Deadline.Sub(now)
-		deadlineStr = fmt.Sprintf("%s  (%s)", t.Deadline.Format("2006-01-02"), model.FormatDuration(remaining))
+		deadlineStr = fmt.Sprintf("%s  (%s)", t.Deadline.Format(time.RFC3339), model.FormatDuration(remaining))
 		fmt.Printf("      %-14s %s\n",
 			ui.MutedStyle.Render("Submission"),
 			ui.UrgentStyle.Render(deadlineStr))
@@ -197,7 +199,7 @@ func printConferenceDetailByYear(c *model.Conference, year int) {
 	sep := strings.Repeat("─", 50)
 
 	fmt.Println()
-	fmt.Println(ui.TitleStyle.Render(fmt.Sprintf("%s %d (Historical)", strings.ToUpper(c.Name), year)))
+	fmt.Println(ui.TitleStyle.Render(fmt.Sprintf("%s %d", strings.ToUpper(c.Name), year)))
 	fmt.Println(ui.DimStyle.Render(sep))
 	fmt.Println()
 
@@ -214,32 +216,8 @@ func printConferenceDetailByYear(c *model.Conference, year int) {
 			continue
 		}
 
-		// Check if any track in this cycle matches the requested year
-		matchesYear := false
-		// Try parsing year from cycle name first
-		if pc.Name != "" {
-			cycleYear := 0
-			for i := 0; i < len(pc.Name); i++ {
-				if pc.Name[i] >= '0' && pc.Name[i] <= '9' {
-					cycleYear = cycleYear*10 + int(pc.Name[i]-'0')
-				} else if cycleYear > 0 {
-					break
-				}
-			}
-			if cycleYear == year {
-				matchesYear = true
-			}
-		}
-		// Also check if any track's deadline falls in the requested year
-		if !matchesYear {
-			for _, t := range pc.Tracks {
-				if t.Deadline.Year() == year {
-					matchesYear = true
-					break
-				}
-			}
-		}
-		if !matchesYear {
+		pc.Tracks = tracksByYear(pc, year)
+		if len(pc.Tracks) == 0 {
 			continue
 		}
 
@@ -259,11 +237,11 @@ func printConferenceDetailByYear(c *model.Conference, year int) {
 					trackLabel = "Main"
 				}
 				fmt.Println(ui.DimStyle.Render(fmt.Sprintf("    └─ %s", trackLabel)))
-				printTrackTimesHistorical(t)
+				printTrackTimes(t, time.Time{}, false)
 			}
 		} else {
 			fmt.Println(ui.HeaderStyle.Render(fmt.Sprintf("  ▸ %s", cycleName)))
-			printTrackTimesHistorical(pc.Tracks[0])
+			printTrackTimes(pc.Tracks[0], time.Time{}, false)
 		}
 		fmt.Println()
 	}
@@ -277,28 +255,34 @@ func printConferenceDetailByYear(c *model.Conference, year int) {
 			if err != nil || len(pc.Tracks) == 0 {
 				continue
 			}
-			y := pc.Tracks[0].Deadline.Year()
-			if !yearsSeen[y] {
-				yearsSeen[y] = true
-				fmt.Printf("    - %d\n", y)
+			for _, t := range pc.Tracks {
+				y := editionYear(pc.Name, t.Deadline)
+				if !yearsSeen[y] {
+					yearsSeen[y] = true
+					fmt.Printf("    - %d\n", y)
+				}
 			}
 		}
 		fmt.Println()
 	}
 }
 
-func printTrackTimesHistorical(t model.ParsedTrack) {
-	if t.Abstract != nil {
-		fmt.Printf("      %-14s %s\n",
-			ui.MutedStyle.Render("Abstract"),
-			t.Abstract.Format("2006-01-02"))
+var editionPattern = regexp.MustCompile("\\b(?:19|20)\\d{2}\\b")
+
+func editionYear(name string, deadline time.Time) int {
+	if year := editionPattern.FindString(name); year != "" {
+		n, _ := strconv.Atoi(year)
+		return n
 	}
-	fmt.Printf("      %-14s %s\n",
-		ui.MutedStyle.Render("Submission"),
-		t.Deadline.Format("2006-01-02"))
-	if t.Notification != nil {
-		fmt.Printf("      %-14s %s\n",
-			ui.MutedStyle.Render("Notification"),
-			t.Notification.Format("2006-01-02"))
+	return deadline.Year()
+}
+
+func tracksByYear(cycle model.ParsedCycle, year int) []model.ParsedTrack {
+	var matches []model.ParsedTrack
+	for _, track := range cycle.Tracks {
+		if editionYear(cycle.Name, track.Deadline) == year {
+			matches = append(matches, track)
+		}
 	}
+	return matches
 }

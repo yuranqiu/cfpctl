@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cfpctl/cfpctl/data"
-	"github.com/cfpctl/cfpctl/internal/model"
+	"github.com/yuranqiu/cfpctl/data"
+	"github.com/yuranqiu/cfpctl/internal/model"
 	"gopkg.in/yaml.v3"
 )
 

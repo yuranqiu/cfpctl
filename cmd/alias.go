@@ -3,8 +3,8 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/ui"
 )
 
 func init() {

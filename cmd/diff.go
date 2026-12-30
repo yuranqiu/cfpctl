@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/local"
-	"github.com/cfpctl/cfpctl/internal/store"
-	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
-	"sort"
+	"github.com/yuranqiu/cfpctl/internal/local"
+	"github.com/yuranqiu/cfpctl/internal/store"
+	"github.com/yuranqiu/cfpctl/internal/ui"
 )
 
 // snapshotEntry stores a deadline snapshot for change detection.

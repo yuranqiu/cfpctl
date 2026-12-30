@@ -1,22 +1,25 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/remind"
-	"github.com/cfpctl/cfpctl/internal/store"
-	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/model"
+	"github.com/yuranqiu/cfpctl/internal/notify"
+	"github.com/yuranqiu/cfpctl/internal/remind"
+	"github.com/yuranqiu/cfpctl/internal/store"
+	"github.com/yuranqiu/cfpctl/internal/ui"
 )
 
 var remindCmd = &cobra.Command{
 	Use:   "remind",
 	Short: "Manage deadline reminders",
-	Long: `Configure and view deadline reminders for watched conferences.
+	Long: `Configure and view deadline reminders for conferences.
 
 Examples:
   cfpctl remind set iclr --before 30d,14d,7d,1d
@@ -160,10 +163,9 @@ var remindCheckCmd = &cobra.Command{
 		}
 
 		now := time.Now()
+		send, _ := cmd.Flags().GetBool("send")
 		type reminderHit struct {
-			ConfName string
-			Event    string
-
+			notify.Message
 			In     string
 			Urgent bool
 		}
@@ -190,10 +192,13 @@ var remindCheckCmd = &cobra.Command{
 					label = fmt.Sprintf("%s [%s]", label, fd.TrackName)
 				}
 
-				for _, dur := range durations {
+				for i, dur := range durations {
 					reminderTime := fd.Track.Deadline.Add(-dur)
 					diff := reminderTime.Sub(now)
 
+					if send && (diff > 0 || diff <= -24*time.Hour) {
+						continue
+					}
 					if diff >= -3*24*time.Hour && diff <= 3*24*time.Hour {
 						inStr := "today"
 						urgent := true
@@ -206,9 +211,15 @@ var remindCheckCmd = &cobra.Command{
 						}
 
 						hits = append(hits, reminderHit{
-							ConfName: conf.Name,
-							Event:    fmt.Sprintf("%s deadline %s, reminder", label, fd.Track.Deadline.Format(time.RFC3339)),
-
+							Message: notify.Message{
+								Title:      "Submission reminder",
+								Conference: conf.Name,
+								Event:      fmt.Sprintf("%s deadline %s (%s reminder)", label, fd.Track.Deadline.Format(time.RFC3339), entry.Before[i]),
+								Deadline:   fd.Track.Deadline,
+								DaysLeft:   model.DaysRemaining(fd.Track.Deadline, now),
+								CCF:        conf.Rank.CCF,
+								URL:        conf.Homepage,
+							},
 							In:     inStr,
 							Urgent: urgent,
 						})
@@ -227,6 +238,21 @@ var remindCheckCmd = &cobra.Command{
 			return nil
 		}
 
+		if send {
+			channels, err := notify.Load()
+			if err != nil {
+				return err
+			}
+			var failures []error
+			for _, hit := range hits {
+				failures = append(failures, channels.Send(hit.Message)...)
+			}
+			if len(failures) > 0 {
+				return errors.Join(failures...)
+			}
+			fmt.Printf("Sent %d reminder(s).\n", len(hits))
+			return nil
+		}
 		for _, h := range hits {
 			icon := "⚠️"
 			style := ui.SoonStyle
@@ -236,7 +262,7 @@ var remindCheckCmd = &cobra.Command{
 			}
 			fmt.Printf("  %s %s — %s (%s)\n",
 				icon,
-				style.Render(h.ConfName),
+				style.Render(h.Conference),
 				h.Event,
 				h.In,
 			)
@@ -247,6 +273,7 @@ var remindCheckCmd = &cobra.Command{
 }
 
 func init() {
+	remindCheckCmd.Flags().Bool("send", false, "Send reminders due in the last 24 hours. Repeated runs can resend.")
 	remindSetCmd.Flags().String("before", "", "Reminder intervals (e.g., 30d,14d,7d,1d)")
 
 	remindCmd.AddCommand(remindSetCmd)

@@ -3,8 +3,8 @@ package cmd
 import (
 	"os"
 
-	"github.com/cfpctl/cfpctl/internal/tui"
 	"github.com/spf13/cobra"
+	"github.com/yuranqiu/cfpctl/internal/tui"
 )
 
 var rootCmd = &cobra.Command{

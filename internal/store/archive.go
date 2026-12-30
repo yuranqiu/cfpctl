@@ -7,8 +7,8 @@ import (
 	"io/fs"
 	"strings"
 
-	"github.com/cfpctl/cfpctl/data"
-	"github.com/cfpctl/cfpctl/internal/validate"
+	"github.com/yuranqiu/cfpctl/data"
+	"github.com/yuranqiu/cfpctl/internal/validate"
 )
 
 const CacheName = "data.zip"

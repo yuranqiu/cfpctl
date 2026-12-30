@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/local"
+	"github.com/yuranqiu/cfpctl/internal/local"
 	"gopkg.in/yaml.v3"
 )
 
@@ -72,7 +72,7 @@ func Load() (*Config, error) {
 	}
 	cfg.before = data
 	if err := yaml.Unmarshal(data, cfg); err != nil {
-		return cfg, err
+		return cfg, fmt.Errorf("invalid notify.yaml in the cfpctl configuration directory")
 	}
 	return cfg, nil
 }

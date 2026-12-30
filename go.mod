@@ -1,4 +1,4 @@
-module github.com/cfpctl/cfpctl
+module github.com/yuranqiu/cfpctl
 
 go 1.26.5
 

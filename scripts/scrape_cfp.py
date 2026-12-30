@@ -99,7 +99,7 @@ class DeadlineBlocks(HTMLParser):
         "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "dl", "dt", "dd",
         "table", "tbody", "thead", "tfoot", "br", "hr", "blockquote",
     }
-    ignored = {"script", "style", "template", "noscript", "del", "s"}
+    ignored = {"script", "style", "template", "noscript", "del", "s", "strike"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -119,10 +119,11 @@ class DeadlineBlocks(HTMLParser):
             if tag in self.ignored:
                 self.ignored_tags.append(tag)
             return
-        if tag in self.ignored:
+        deleted = tag in {"del", "s", "strike"} or "line-through" in (dict(attrs).get("style") or "").lower()
+        if deleted or tag in self.ignored:
             # Deleted dates may be replaced nearby; reject the whole block
             # through the marker rather than guessing which revision applies.
-            if tag in {"del", "s"}:
+            if deleted:
                 self.text.append("[deleted content]")
             self.ignored_tags.append(tag)
         elif tag == "tr":
@@ -314,7 +315,7 @@ class PageMetadata(HTMLParser):
 def _candidate(year, cycle, track, field, block, aoe=False):
     date = parse_date(block)
     reason = None
-    if date is None or '[deleted content]' in block or re.search(r'\b(?:TBD|TBA)\b|\btentative\b(?! non-blank abstract)|→|⇒', block, re.I):
+    if date is None or '[deleted content]' in block or re.search(r'\b(?:TBD|TBA)\b|\btentative\b(?! non-blank abstract| title, authors, non-blank abstract, and topics\) due:)|→|⇒', block, re.I):
         reason = 'deadline block lacks one unrevised, explicit valid date'
     elif int(date[:4]) not in {year - 1, year}:
         reason = 'date does not belong to the explicit conference edition'
@@ -334,6 +335,8 @@ def _extract_official(html, url, conference):
     slug = conference.get('slug')
     metadata = PageMetadata()
     metadata.feed(html)
+    if slug == 'dsn' and '/disrupt/' in url:
+        return [], ['Disrupt track cannot supply main Research Track dates'], metadata
     for adapter in (extract_inspected, extract_scoped, extract_adapter, extract_table, extract_researchr):
         adapted = adapter(html, url, conference)
         if adapted is not None:
@@ -398,7 +401,7 @@ def _extract_official(html, url, conference):
     # Global timezone statements are authoritative only when they explicitly
     # quantify *all* deadlines/times. A timezone in unrelated prose is not used.
     scopes = [block for block in blocks.blocks if len(block) < 350 and
-              re.search(r'\ball (?:the )?(?:deadlines|dates|times)\s+(?:are\b|refer to\b)', block, re.I) and
+              re.search(r'\b(?:all (?:the )?(?:deadlines|dates|times)\s+(?:are\b|refer to\b)|exact deadline time on all dates is\b)', block, re.I) and
               re.search(r'\bAoE\b|Anywhere on Earth|\b(?:UTC|GMT)\b', block, re.I)]
     first_scope_time = _timestamp(scopes[0], '2026-01-01') if scopes else None
     timezone_scope = scopes[0] if scopes and all(
@@ -438,10 +441,20 @@ def _extract_official(html, url, conference):
         # Explicit per-row timezone always takes precedence over a general note.
         if timezone_scope and not re.search(r'\bAoE\b|Anywhere on Earth|\b(?:UTC|GMT|PST|PDT|PT|CET|CEST|EST|EDT|CST|CDT|ET|CT|BST|IST|JST)\b|[+-]\d{2}:\d{2}', block, re.I):
             evidence += ' [' + timezone_scope + ']'
-        candidate = _candidate(year, None, None, field, evidence)
+        track = None
+        if slug == 'chi' and url.rstrip('/') == 'https://chi2027.acm.org/authors/papers':
+            track = 'Full Papers'
+        candidate = _candidate(year, None, track, field, evidence)
         if field == 'deadline' and OTHER_DEADLINE.search(block):
             candidate.update(applicable=False, reason='mixed deadline types in one block')
         candidates.append(candidate)
+    # A date-only duplicate can corroborate an explicit timestamp on the same page.
+    # Never discard conflicting clocks, zones, or any other ambiguous evidence.
+    precise = {(c['field'], c['date']) for c in candidates if c['applicable']}
+    candidates = [c for c in candidates if not (
+        c['reason'] == 'explicit time and unambiguous timezone are required'
+        and (c['field'], c['date']) in precise
+        and re.fullmatch(r'(?:Abstract|Full Paper) Due \d{1,2} [a-z]+ 20\d{2}', c['evidence'], re.I))]
     # Mirrored responsive date tables often repeat the same facts. Collapse only
     # identical field/value pairs; distinct dates still require round mapping.
     unique = {}
@@ -478,10 +491,12 @@ def _deadline_field(block):
     text = ' '.join(block.split())
     if re.search(r'\b(?:resubmission|revised|revision|camera.ready|server|opens?|feedback|rebuttal)\b', text, re.I):
         return None
+    if re.search(r': paper submission deadline, including videos and supplementary materials$', text, re.I) and parse_date(text):
+        return 'deadline'
     if re.search(r'\bsupplementary\b', text, re.I) and not re.search(r'including (?:all )?supplementary', text, re.I):
         return None
     paper = r'(?:(?:full|research)\s+)?papers?\s+(?:submissions?(?:\s+(?:deadline|due))?|deadline|due)|submission\s+(?:deadline|due)|submissions?'
-    abstract = r'abstracts?(?:\s+(?:submission|registration))?(?:\s+(?:deadline|due))?'
+    abstract = r'(?:titles and short )?abstracts?(?:\s+(?:submission|registration))?(?:\s+(?:deadline|due))?'
     notification = r'(?:(?:final\s+)?(?:author\s+notification|acceptance\s+notification|notification(?:\s+(?:to authors|of acceptance))?|final\s+decision\s+notification))'
     for field, label in [('abstract', abstract), ('deadline', paper), ('notification', notification)]:
         if field == 'notification' and re.search(r'\b(?:early|reject(?:ion)?|desk|phase|rebuttal)\b', text, re.I):
@@ -507,6 +522,8 @@ def _discover_cfp_urls(metadata, url, conference):
     from urllib.parse import urljoin, urlsplit, urldefrag
     links = {}
     current_years = set(re.findall(r'(?<!\d)20\d{2}(?!\d)', urlsplit(url).netloc + urlsplit(url).path))
+    host = urlsplit(url).hostname or ''
+    slug = re.escape((conference.get('slug') or '').lower())
     for href, label in metadata.links:
         if not href:
             continue
@@ -531,6 +548,17 @@ def _discover_cfp_urls(metadata, url, conference):
             score = 2
         elif re.search(r'\bsubmission\b|\bdeadlines?\b|\bimportant.dates?\b', label + ' ' + href, re.I):
             score = 1
+        # Researchr home pages include colocated conferences in the same menu.
+        path = urlsplit(target).path.lower()
+        if host == 'conf.researchr.org' or host.endswith('.sigplan.org'):
+            if re.fullmatch(rf'/dates/{slug}-20\d{{2}}/?', path):
+                score = 5
+            elif path.startswith('/track/'):
+                if not re.fullmatch(rf'/track/(?:{slug}-20\d{{2}}/)?{slug}-20\d{{2}}-(?:papers|research-papers|research-track)/?', path):
+                    continue
+                score = 4
+        if re.search(r'\b(?:disrupt|camera ready|shadow|satellite)\b', text):
+            continue
         if score:
             links[target] = max(score, links.get(target, 0))
     return sorted(links.items(), key=lambda x: (-x[1], x[0]))

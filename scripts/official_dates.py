@@ -8,7 +8,7 @@ from datetime import date as calendar_date, datetime
 _MONTH = r'(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?'
 _DAY = r'\d{1,2}(?:st|nd|rd|th)?'
 DATE_PATTERN = re.compile(
-    rf'(?<!\d)(?:\d{{4}}-\d{{2}}-\d{{2}}|\b{_MONTH}\s+{_DAY},?\s+\d{{4}}|\b{_DAY}\s+{_MONTH},?\s+\d{{4}})(?!\d)', re.I
+    rf'(?<!\d)(?:\d{{4}}-\d{{2}}-\d{{2}}|\b{_MONTH}\s+{_DAY}(?:,\s*|\s+)\d{{4}}|\b{_DAY}\s+{_MONTH},?\s+\d{{4}})(?!\d)', re.I
 )
 _MONTHS = {name: i for i, name in enumerate(('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'), 1)}
 
@@ -23,7 +23,7 @@ def parse_date(text):
         if re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
             return calendar_date.fromisoformat(value).isoformat()
         value = re.sub(r'(?<=\d)(st|nd|rd|th)\b', '', value, flags=re.I)
-        parts = value.replace(',', '').replace('.', '').split()
+        parts = value.replace(',', ' ').replace('.', '').split()
         if parts[0].isdigit():
             day, month, year = parts
         else:
@@ -38,7 +38,7 @@ def parse_date(text):
 _ZONE = re.compile(
     r'\b(?:UTC|GMT)(?:\s*[+\-−]\s*\d{1,2}(?::?\d{2})?)?'
     r'|(?<![A-Za-z])[+\-−]\d{2}:\d{2}'
-    r'|\b(?:AoE|Anywhere\s+on\s+Earth|PST|PDT)\b'
+    r'|\b(?:AoE|Anywhere\s+on\s+Earth|PST|PDT|EDT)\b'
     r'|(?<=\d)Z\b', re.I
 )
 _CLOCK = re.compile(r'(?<!\d)(\d{1,2})(?::(\d{2}))(?::(\d{2}))?\s*(AM|PM)?\b|(?<!\w)(\d{1,2})\s*(AM|PM)\b', re.I)
@@ -48,6 +48,8 @@ def _offset(token):
     token = re.sub(r'\s+', '', token.upper()).replace('−', '-')
     if token in {'AOE', 'ANYWHEREONEARTH'}:
         return '-12:00'
+    if token == 'EDT':
+        return '-04:00'
     if token in {'PST', 'PDT'}:
         return '-08:00' if token == 'PST' else '-07:00'
     if token in {'UTC', 'GMT', 'Z'}:
@@ -78,7 +80,7 @@ def parse_timestamp(block, date, aoe=False):
         calendar_date.fromisoformat(date)
     except (ValueError, TypeError):
         return None
-    if re.search(r'\b(?:PT|ET|CT|EST|EDT|CST|CDT|CET|CEST|BST|IST|JST)\b', block, re.I):
+    if re.search(r'\b(?:PT|ET|CT|EST|CST|CDT|CET|CEST|BST|IST|JST)\b', block, re.I):
         return None
     zones = list(_ZONE.finditer(block))
     offsets = [_offset(match.group()) for match in zones]

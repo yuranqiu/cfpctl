@@ -16,12 +16,17 @@ else:
 
 class Node:
     def __init__(self, tag='', attrs=()):
-        self.tag, self.attrs, self.children = tag, dict(attrs), []
+        self.tag = tag
+        self.attrs = {name: value or '' for name, value in attrs}
+        self.children = []
+
+    def deleted(self):
+        return self.tag in {'del', 's', 'strike'} or 'line-through' in self.attrs.get('style', '').lower()
 
     def text(self):
         if self.tag in {'script', 'style', 'template', 'noscript'}:
             return ''
-        if self.tag in {'del', 's'}:
+        if self.deleted():
             return ' [deleted content] '
         if self.tag == 'br':
             return '\n'
@@ -108,7 +113,6 @@ def extract_table(html, url, conference):
             'full paper deadline': 'deadline',
             'notification': 'notification',
             'author notification': 'notification',
-            'commitment deadline': 'deadline',
         }
         for row in tree.root.walk():
             if row.tag != 'tr':
@@ -168,6 +172,10 @@ def extract_table(html, url, conference):
                 pairs.append((_clean(labels[0].text()), _clean(values[0].text())))
             elif values or any(re.search(r'\b(?:Abstract|Paper|Submission).*Deadline\b', _clean(n.text()), re.I) for n in labels):
                 reasons.append('date row has unmatched deadline label and value containers')
+        elif slug in ('cvpr', 'iccv') and row.tag == 'tr':
+            cells = [_clean(n.text()) for n in row.children if isinstance(n, Node) and n.tag in ('th', 'td')]
+            if len(cells) == 2 and cells[0].rstrip('*') in ('Paper Enrollment Deadline', 'Submission Deadline', 'Final Decisions'):
+                pairs.append((cells[0].rstrip('*'), cells[1]))
         elif slug == 'eccv' and row.tag == 'tr':
             cells = [n for n in row.children if isinstance(n, Node) and n.tag in {'td', 'th'}]
             if len(cells) != 2:
@@ -180,7 +188,7 @@ def extract_table(html, url, conference):
                         return '\x00'
                     if node.tag in {'script', 'style', 'template', 'noscript'}:
                         return ''
-                    if node.tag in {'del', 's'}:
+                    if node.deleted():
                         return ' [deleted content] '
                     return ''.join(c if isinstance(c, str) else flatten(c) for c in node.children)
                 return [_clean(v) for v in flatten(cell).split('\x00') if _clean(v)]
@@ -195,6 +203,13 @@ def extract_table(html, url, conference):
         'Full Paper Submission Deadline (including all supplementary material)': 'deadline',
         'Paper Registration Deadline:': 'abstract', 'Submission Deadline:': 'deadline',
     }
+    track = None
+    if slug in ('iccv', 'cvpr'):
+        fields.update({'Paper Enrollment Deadline': 'abstract', 'Submission Deadline': 'deadline',
+                       'Final Decisions': 'notification'})
+        cycles = conference.get('cycles', []) if isinstance(conference, dict) else []
+        if any(c.get('tracks') and str(c['name']) == str(year) for c in cycles):
+            track = 'Main Conference'
     candidates = []
     for label, raw in pairs:
         field = fields.get(label)
@@ -214,7 +229,7 @@ def extract_table(html, url, conference):
             reason = 'date row lacks one valid date for this edition'
         elif value is None:
             reason = 'date row lacks explicit time and unambiguous timezone'
-        candidates.append(dict(year=year, cycle_name=str(year), track_name=None,
+        candidates.append(dict(year=year, cycle_name=str(year), track_name=track,
                                field=field, value=value, date=date,
                                evidence=f'{label} {raw}', applicable=reason is None, reason=reason))
     for field in ('abstract', 'deadline'):

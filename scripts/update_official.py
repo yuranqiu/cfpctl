@@ -89,7 +89,7 @@ def match_target(conference, candidate):
         import re
         urls = ' '.join(str(conference.get(k, '')) for k in ('cfp', 'homepage'))
         years = {int(v) for v in re.findall(r'(?<!\d)(20\d{2})(?!\d)', urls)}
-        short = re.findall(r'usenixsecurity(\d{2})(?!\d)', urls)
+        short = re.findall(r'(?:usenixsecurity|/conference/nsdi|/conference/fast)(\d{2})(?!\d)', urls)
         years.update(2000 + int(v) for v in short)
         if cycle.get('year') != year and years != {year}:
             raise ValueError('named round has no matching edition evidence in existing data')
@@ -173,7 +173,11 @@ def merge_result(conference, result):
                             'field': field, 'old': old, 'new': value,
                             'source_url': result['source_url'], 'evidence': candidate['evidence']})
         except (ValueError, TypeError, KeyError) as exc:
-            reviews.append(str(exc))
+            return deepcopy(conference), [], reviews + [str(exc)]
+    # Unknown cycles/tracks must not leak other staged fields into a review record.
+    if reviews and not (result.get('safe_partial') and all(
+            c.get('applicable') or c.get('field') == 'notification' for c in result.get('candidates', []))):
+        return deepcopy(conference), [], reviews
     # Check chronological consistency only for changed records, without rewriting
     # unrelated historical data or metadata.
     for cycle in updated['cycles']:
@@ -182,6 +186,9 @@ def merge_result(conference, result):
                 continue
             try:
                 values = {k: datetime.fromisoformat(str(track[k])) for k in ('abstract', 'deadline', 'notification') if track.get(k)}
+                if ('abstract' in values and values['abstract'].tzinfo and values['deadline'].tzinfo
+                        and values['abstract'] > values['deadline']):
+                    return deepcopy(conference), [], reviews + ['official changes conflict with abstract/deadline order']
                 if any(v.tzinfo is None for v in values.values()):
                     # Existing date-only notifications cannot resolve time ordering.
                     values = {k: v.date() for k, v in values.items()}

@@ -45,7 +45,7 @@ class _TableParser:
 
 # Map researchr track names to cfpctl field types
 _FIELD_KEYWORDS = {
-    'abstract': [r'abstract\s+(?:submission|registration|deadline)', r'paper\s+titles?\s+and\s+abstracts'],
+    'abstract': [r'^(?:\(mandatory\)\s*)?abstract$', r'abstract\s+(?:submission|registration|deadline)', r'paper\s+titles?\s+and\s+abstracts'],
     'deadline': [r'(?:paper\s+)?submission\s*(?:deadline)?$', r'submissions?\s+deadline',
                  r'paper\s+deadline', r'full\s+paper', r'submission\s+due',
                  r'submission\s+of\s+(?:solution\s+)?papers'],
@@ -89,6 +89,9 @@ def extract_researchr(html, url, conference):
     tree = Tree()
     tree.feed(html)
     if not parser.found_dates_table and '/track/' in urlparse(url).path:
+        title = ' '.join(n.text() for n in tree.root.walk() if n.tag == 'title')
+        if re.search(r'early research achievements|industry|doctoral|workshop|poster|short papers|artifact|demo track', title, re.I):
+            return {'candidates': [], 'review_reasons': ['researchr sidebar is not a main paper track']}
         segment = urlparse(url).path.rstrip('/').split('/')[-1]
         slug = conference.get('slug', '')
         main_path = (re.fullmatch(re.escape(slug) + r'-20\d{2}', segment) or
@@ -116,6 +119,11 @@ def extract_researchr(html, url, conference):
     if len(years) != 1:
         return {'candidates': [], 'review_reasons': ['researchr page must identify one conference edition']}
     year = int(next(iter(years)))
+    path_years = set(re.findall(r'(?<!\d)20\d{2}(?!\d)', urlparse(url).path))
+    if path_years and path_years != {str(year)}:
+        return {'candidates': [], 'review_reasons': ['researchr path and heading editions disagree']}
+    if re.search(r'\b(?:extend(?:ing|ed)|postpon(?:ing|ed)) (?:the )?(?:paper )?submission deadline\b', tree.root.text(), re.I):
+        return {'candidates': [], 'review_reasons': ['researchr prose announces a revised deadline']}
     cycles = [c for c in conference.get('cycles', []) if str(c.get('name')) == str(year) or c.get('year') == year]
     scopes = [' '.join(n.text().split()) for n in tree.root.walk() if n.tag == 'p'
               and re.search(r'all (?:deadlines|dates|times) are', n.text(), re.I)
@@ -131,12 +139,12 @@ def extract_researchr(html, url, conference):
             continue
         matches = [(c, t) for c in cycles for t in c.get('tracks', [])
                    if t['name'].strip().casefold() == track.strip().casefold()]
-        main_track = re.fullmatch(r'(?:' + re.escape(conference.get('slug', '')) + r'\s*[-:]?\s*)?(?:research(?: papers?)?(?: track)?|technical(?: papers)?(?: track)?|main conference|papers)|' + re.escape(conference.get('slug', '')), track.strip(), re.I)
+        main_track = re.fullmatch(r'(?:' + re.escape(conference.get('slug', '')) + r'\s*[-:]?\s*)?(?:research(?: papers?)?(?: track)?|technical(?: papers)?(?: track)?|main (?:track|conference)|papers)|' + re.escape(conference.get('slug', '')), track.strip(), re.I)
         if not matches and len(cycles) == 1 and not cycles[0].get('tracks') and main_track:
             matches = [(cycles[0], None)]
         elif not matches and len(cycles) == 1 and main_track:
             main_targets = [t for t in cycles[0].get('tracks', []) if t['name'].casefold() in
-                            ('research', 'research papers', 'research paper', 'main', 'main conference', 'technical track')]
+                            ('research', 'research track', 'research papers', 'research paper', 'main track', 'main', 'main conference', 'technical track')]
             if len(main_targets) == 1:
                 matches = [(cycles[0], main_targets[0])]
         if len(matches) != 1:

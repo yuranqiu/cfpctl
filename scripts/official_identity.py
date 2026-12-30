@@ -2,6 +2,7 @@
 import re
 
 ALIASES = {
+    're': r'(?:RE|Requirements Engineering)',
     'aaai': r'AAAI', 's&p': r'(?:S&P|Security and Privacy)',
     'sigkdd': r'(?:SIGKDD|KDD)', 'www': r'(?:WWW|ACM Web|The Web Conference)',
     'acm-mm': r'(?:ACM Multimedia|ACM MM)', 'acm-siggraph': r'SIGGRAPH',

@@ -150,6 +150,8 @@ def extract_adapter(html, url, conference):
             cycle_name = '2027'
         else:
             cycle_name = section.rstrip(':').replace(' deadline', ' Cycle')
+        if slug in {'nsdi', 'fast'} and any(c.get('name') == '2027 ' + cycle_name for c in conference.get('cycles', [])):
+            cycle_name = '2027 ' + cycle_name
         cycles = [c for c in conference.get('cycles', []) if c.get('name') == cycle_name]
         tracks = [None]
         reason = ''
@@ -273,16 +275,11 @@ def extract_adapter(html, url, conference):
         identity_years = set(re.findall(r'\b20\d{2}\b', identity))
         if not re.search(edition_pattern, identity, re.I) or identity_years - {'2027'}:
             return {'candidates': [], 'review_reasons': ['Official title or h1 does not unambiguously identify the expected 2027 edition']}
-        policy = ''
-        for _, text in parser.blocks:
-            if re.search(r'11:59\s*pm?\s*AoE|Anywhere on Earth', text, re.I):
-                policy = 'AoE'
-                break
         for tag, text in parser.blocks:
             if tag not in ('p', 'li'):
                 continue
             field = None
-            if re.search(r'(?:full\s+)?paper\s+submission|submission\s+deadline', text, re.I) and not re.search(r'workshop|tutorial|poster|demo', text, re.I):
+            if re.search(r'(?:full\s+)?paper\s+submission|submission\s+deadline', text, re.I) and not re.search(r'video|workshop|tutorial|poster|demo', text, re.I):
                 field = 'deadline'
             elif re.search(r'abstract\s+(?:submission|registration)|paper\s+registration', text, re.I):
                 field = 'abstract'
@@ -293,7 +290,7 @@ def extract_adapter(html, url, conference):
             date = parse_date(text)
             if not date:
                 continue
-            value = date if field == 'notification' else parse_timestamp(text + (' ' + policy if policy else ''), date)
+            value = date if field == 'notification' else parse_timestamp(text, date)
             reason = '' if value else 'No unambiguous timezone'
             candidates.append({'year': 2027, 'cycle_name': '2027', 'track_name': None,
                                'field': field, 'date': date, 'value': value,
@@ -349,7 +346,7 @@ def extract_adapter(html, url, conference):
         return {'candidates': candidates, 'review_reasons': reasons}
 
     # --- Default: USENIX/ASPLOS/NDSS/NSDI list-based adapters ---
-    expected_fields = ['abstract', 'deadline'] if slug in usenix_slugs else ['deadline']
+    expected_fields = ['abstract', 'deadline'] if slug in usenix_slugs - {'fast'} else ['deadline']
     for heading in headings:
         if section_counts[heading] != 1:
             reasons.append(f'{heading}: expected exactly one official schedule section')

@@ -41,10 +41,18 @@ var upcomingCmd = &cobra.Command{
 		now := time.Now()
 		yearFilter, _ := cmd.Flags().GetInt("year")
 
+		if cmd.Flags().Changed("year") && (yearFilter < 1 || yearFilter > 9999) {
+			return fmt.Errorf("invalid year")
+		}
 		maxDays := 365
 		if within != "" {
-			maxDays = parseWithin(within)
+			maxDays, err = parseWithin(within)
+			if err != nil {
+				return err
+			}
 		}
+
+		limit := now.Add(time.Duration(maxDays) * 24 * time.Hour)
 
 		var entries []upcomingEntry
 		for _, c := range confs {
@@ -79,7 +87,7 @@ var upcomingCmd = &cobra.Command{
 			} else {
 				for _, fd := range c.AllFutureDeadlines(now) {
 					days := model.DaysRemaining(fd.Track.Deadline, now)
-					if days > maxDays {
+					if fd.Track.Deadline.After(limit) {
 						continue
 					}
 					name := c.Name
@@ -125,9 +133,11 @@ var upcomingCmd = &cobra.Command{
 
 		unverifiedCount := 0
 		for _, e := range entries {
-			daysStr := fmt.Sprintf("%dd", e.DaysLeft)
 			styledDays := ui.StyleDaysLeft(e.DaysLeft)
-			daysPadded := ui.PadRight(styledDays, widths[3]+len(styledDays)-len(daysStr))
+			if e.Deadline.Before(now) {
+				styledDays = "passed"
+			}
+			daysPadded := ui.PadRight(styledDays, widths[3])
 
 			vMark := ""
 			if !e.Verified {
@@ -145,7 +155,11 @@ var upcomingCmd = &cobra.Command{
 		}
 
 		fmt.Println()
-		fmt.Printf(ui.MutedStyle.Render("%d deadlines in the next %d days"), len(entries), maxDays)
+		if yearFilter > 0 {
+			fmt.Printf("%d deadlines in %d", len(entries), yearFilter)
+		} else {
+			fmt.Printf(ui.MutedStyle.Render("%d deadlines in the next %d days"), len(entries), maxDays)
+		}
 		if unverifiedCount > 0 {
 			fmt.Printf(ui.SoonStyle.Render("  (%d unverified ⚠)")+"\n", unverifiedCount)
 		} else {
@@ -160,28 +174,14 @@ func init() {
 	upcomingCmd.Flags().String("field", "", "Filter by field (comma-separated)")
 	upcomingCmd.Flags().String("within", "", "Show deadlines within duration (e.g., 30d, 90d, 6m)")
 	upcomingCmd.Flags().Int("year", 0, "Show deadlines for a specific year (e.g., --year 2025)")
+	upcomingCmd.MarkFlagsMutuallyExclusive("within", "year")
 	rootCmd.AddCommand(upcomingCmd)
 }
 
-func parseWithin(s string) int {
-	if len(s) == 0 {
-		return 365
+func parseWithin(s string) (int, error) {
+	duration, err := model.ParseInterval(s, false)
+	if err != nil {
+		return 0, err
 	}
-	n := 0
-	for _, ch := range s[:len(s)-1] {
-		if ch >= '0' && ch <= '9' {
-			n = n*10 + int(ch-'0')
-		}
-	}
-	unit := s[len(s)-1]
-	switch unit {
-	case 'd', 'D':
-		return n
-	case 'm', 'M':
-		return n * 30
-	case 'y', 'Y':
-		return n * 365
-	default:
-		return n
-	}
+	return int(duration / (24 * time.Hour)), nil
 }

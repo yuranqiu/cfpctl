@@ -15,7 +15,7 @@ var validateCmd = &cobra.Command{
 
 Validates:
   • Required fields (name, slug, fields, homepage, cycles)
-  • Slug uniqueness and format (lowercase, hyphens)
+  • Slug uniqueness and format (lowercase with venue punctuation)
   • CCF rank values (A/B/C)
   • Time format parsing for all deadlines
   • Cycle completeness

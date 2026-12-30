@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cfpctl/cfpctl/internal/calendar"
+	"github.com/cfpctl/cfpctl/internal/remind"
 	"github.com/cfpctl/cfpctl/internal/store"
 	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/cfpctl/cfpctl/internal/watchlist"
@@ -37,7 +38,14 @@ var calendarExportCmd = &cobra.Command{
 		remindStr, _ := cmd.Flags().GetString("remind")
 
 		// Parse reminder durations
-		alarms := parseReminders(remindStr)
+		var alarms []time.Duration
+		if remindStr != "" {
+			var err error
+			alarms, err = remind.ParseBefore(strings.Split(remindStr, ","))
+			if err != nil {
+				return err
+			}
+		}
 
 		s, err := store.New()
 		if err != nil {
@@ -120,23 +128,4 @@ func init() {
 
 	calendarCmd.AddCommand(calendarExportCmd)
 	rootCmd.AddCommand(calendarCmd)
-}
-
-func parseReminders(s string) []time.Duration {
-	if s == "" {
-		return nil
-	}
-	parts := strings.Split(s, ",")
-	var durations []time.Duration
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-		days := parseWithin(p)
-		if days > 0 {
-			durations = append(durations, -time.Duration(days)*24*time.Hour)
-		}
-	}
-	return durations
 }

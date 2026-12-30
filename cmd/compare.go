@@ -32,8 +32,7 @@ Examples:
 		for _, arg := range args {
 			c := s.GetBySlug(arg)
 			if c == nil {
-				fmt.Printf("%s Conference not found: %s\n", ui.CrossStyle.Render("✗"), arg)
-				continue
+				return fmt.Errorf("unknown or ambiguous conference: %s", arg)
 			}
 			cd := confData{conf: c}
 			cd.next = c.NextDeadline(now)
@@ -83,8 +82,8 @@ Examples:
 			if loc == "" || loc == "TBD" {
 				return ui.DimStyle.Render("TBD")
 			}
-			if len(loc) > colWidth {
-				return loc[:colWidth-3] + "..."
+			if len([]rune(loc)) > colWidth {
+				return string([]rune(loc)[:colWidth-3]) + "..."
 			}
 			return loc
 		})
@@ -131,8 +130,8 @@ Examples:
 		})
 		printCompareRow("Homepage", confs, colWidth, func(cd confData) string {
 			url := cd.conf.Homepage
-			if len(url) > colWidth {
-				url = url[:colWidth-3] + "..."
+			if len([]rune(url)) > colWidth {
+				url = string([]rune(url)[:colWidth-3]) + "..."
 			}
 			return ui.LinkStyle.Render(url)
 		})

@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/cfpctl/cfpctl/data"
 	"github.com/cfpctl/cfpctl/internal/model"
 	"gopkg.in/yaml.v3"
 )
+
+var validSlug = regexp.MustCompile("^[a-z0-9]+([-+./&][a-z0-9]+)*$")
 
 // ValidationError represents a single validation issue.
 type ValidationError struct {
@@ -130,11 +133,11 @@ func validateConference(result *Result, file string, idx int, c model.Conference
 			result.SlugsSeen[c.Slug] = file
 		}
 
-		// Slug format: lowercase, hyphens only
-		if c.Slug != strings.ToLower(c.Slug) {
+		// Preserve punctuation in existing venue names such as S&P and IEEE/ACM CGO.
+		if !validSlug.MatchString(c.Slug) {
 			result.Errors = append(result.Errors, ValidationError{
 				File: file, Index: idx, Field: "slug",
-				Message: fmt.Sprintf("must be lowercase, got %q", c.Slug),
+				Message: fmt.Sprintf("invalid lowercase slug, got %q", c.Slug),
 			})
 		}
 	}
@@ -200,6 +203,10 @@ func validateConference(result *Result, file string, idx int, c model.Conference
 						File: file, Index: idx, Field: tPrefix,
 						Message: fmt.Sprintf("time parse error: %v", err),
 					})
+				} else if pt.Abstract != nil && pt.Abstract.After(pt.Deadline) {
+					result.Errors = append(result.Errors, ValidationError{file, idx, tPrefix, "abstract after deadline"})
+				} else if pt.Notification != nil && ((pt.NotificationDateOnly && t.Notification < pt.Deadline.Format("2006-01-02")) || (!pt.NotificationDateOnly && pt.Notification.Before(pt.Deadline))) {
+					result.Errors = append(result.Errors, ValidationError{file, idx, tPrefix, "notification before deadline"})
 				} else if pt.Deadline.IsZero() {
 					result.Errors = append(result.Errors, ValidationError{
 						File: file, Index: idx, Field: tPrefix + ".deadline",

@@ -3,6 +3,8 @@ package store
 import (
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/cfpctl/cfpctl/data"
@@ -16,22 +18,38 @@ type Store struct {
 	index       map[string]*model.Conference // slug -> conference
 }
 
-// New creates a new Store by loading all embedded YAML data files.
+// New prefers the last complete, validated update. Embedded data works offline.
 func New() (*Store, error) {
+	if dir, err := os.UserConfigDir(); err == nil {
+		path := filepath.Join(dir, "cfpctl", CacheName)
+		if raw, err := os.ReadFile(path); err == nil {
+			if dataset, err := OpenArchive(raw); err == nil {
+				return load(dataset)
+			} else {
+				fmt.Fprintf(os.Stderr, "Ignoring invalid cache: %v\n", err)
+			}
+		} else if !os.IsNotExist(err) {
+			fmt.Fprintf(os.Stderr, "Cannot read cache: %v\n", err)
+		}
+	}
+	return load(data.FS)
+}
+
+func load(dataset fs.FS) (*Store, error) {
 	s := &Store{
 		index: make(map[string]*model.Conference),
 	}
 
-	entries, err := fs.ReadDir(data.FS, ".")
+	entries, err := fs.ReadDir(dataset, ".")
 	if err != nil {
-		return nil, fmt.Errorf("reading embedded data dir: %w", err)
+		return nil, fmt.Errorf("reading data dir: %w", err)
 	}
 
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
 			continue
 		}
-		raw, err := fs.ReadFile(data.FS, entry.Name())
+		raw, err := fs.ReadFile(dataset, entry.Name())
 		if err != nil {
 			return nil, fmt.Errorf("reading %s: %w", entry.Name(), err)
 		}
@@ -41,10 +59,13 @@ func New() (*Store, error) {
 		}
 		for i := range confs {
 			s.conferences = append(s.conferences, confs[i])
-			s.index[confs[i].Slug] = &s.conferences[len(s.conferences)-1]
 		}
 	}
 
+	for i := range s.conferences {
+		c := &s.conferences[i]
+		s.index[c.Slug] = c
+	}
 	return s, nil
 }
 
@@ -59,13 +80,19 @@ func (s *Store) GetBySlug(slug string) *model.Conference {
 	if c, ok := s.index[slug]; ok {
 		return c
 	}
-	// Try partial match
+	if slug == "" {
+		return nil
+	}
+	var match *model.Conference
 	for k, c := range s.index {
 		if strings.Contains(k, slug) {
-			return c
+			if match != nil {
+				return nil
+			}
+			match = c
 		}
 	}
-	return nil
+	return match
 }
 
 // Search returns conferences matching the keyword in name, slug, or fields.

@@ -46,7 +46,7 @@ var searchCmd = &cobra.Command{
 				deadline = nd.Deadline.Format("Jan 02")
 				days := model.DaysRemaining(nd.Deadline, now)
 				left = ui.StyleDaysLeft(days)
-				leftPadded := ui.PadRight(left, widths[3]+len(left)-len(fmt.Sprintf("%dd", days)))
+				leftPadded := ui.PadRight(left, widths[3])
 				fmt.Printf("%s  %s  %s  %s\n",
 					ui.PadRight(c.Name, widths[0]),
 					ui.StyleCCF(c.Rank.CCF),

@@ -38,18 +38,19 @@ var planCmd = &cobra.Command{
 		ccf, _ := cmd.Flags().GetString("ccf")
 		next, _ := cmd.Flags().GetString("next")
 
-		if field == "" {
-			return fmt.Errorf("--field is required (e.g., --field ai,security)")
-		}
-
 		fields := splitFields(field)
 		confs := s.Filter(ccf, fields)
 		now := time.Now()
 
 		maxDays := 180
 		if next != "" {
-			maxDays = parseWithin(next)
+			maxDays, err = parseWithin(next)
+			if err != nil {
+				return err
+			}
 		}
+
+		limit := now.Add(time.Duration(maxDays) * 24 * time.Hour)
 
 		var entries []planEntry
 		for _, c := range confs {
@@ -64,7 +65,7 @@ var planCmd = &cobra.Command{
 
 				if fd.Track.Abstract != nil && fd.Track.Abstract.After(now) {
 					days := model.DaysRemaining(*fd.Track.Abstract, now)
-					if days <= maxDays {
+					if !fd.Track.Abstract.After(limit) {
 						entries = append(entries, planEntry{
 							Name: name, CCF: c.Rank.CCF, Event: "abstract",
 							Date: *fd.Track.Abstract, DaysLeft: days,
@@ -74,7 +75,7 @@ var planCmd = &cobra.Command{
 
 				if fd.Track.Deadline.After(now) {
 					days := model.DaysRemaining(fd.Track.Deadline, now)
-					if days <= maxDays {
+					if !fd.Track.Deadline.After(limit) {
 						entries = append(entries, planEntry{
 							Name: name, CCF: c.Rank.CCF, Event: "submission",
 							Date: fd.Track.Deadline, DaysLeft: days,
@@ -99,7 +100,10 @@ var planCmd = &cobra.Command{
 
 		fmt.Println()
 		fmt.Println(ui.TitleStyle.Render("📋 Submission Plan"))
-		filterParts := []string{fmt.Sprintf("field=%s", strings.Join(fields, ","))}
+		var filterParts []string
+		if field != "" {
+			filterParts = append(filterParts, "field="+strings.Join(fields, ","))
+		}
 		if ccf != "" {
 			filterParts = append(filterParts, fmt.Sprintf("CCF=%s", ccf))
 		}
@@ -126,7 +130,7 @@ var planCmd = &cobra.Command{
 }
 
 func init() {
-	planCmd.Flags().String("field", "", "Research field(s) — required")
+	planCmd.Flags().String("field", "", "Research field(s)")
 	planCmd.Flags().String("ccf", "", "Filter by CCF rank")
 	planCmd.Flags().String("next", "6m", "Planning horizon. Default: 6m")
 	rootCmd.AddCommand(planCmd)
@@ -159,10 +163,9 @@ func printPlan(windows []planWindow) {
 				icon = "◇"
 				eventStyle = ui.MutedStyle
 			}
-			daysStr := fmt.Sprintf("%dd", e.DaysLeft)
 			styledDays := ui.StyleDaysLeft(e.DaysLeft)
-			daysPadded := ui.PadRight(styledDays, 8+len(styledDays)-len(daysStr))
-			fmt.Printf("  %s %-4s %-28s %-12s %s\n",
+			daysPadded := ui.PadRight(styledDays, 8)
+			fmt.Printf("  %s %s %-4s %-28s %-12s %s\n", e.Date.Format("Jan 02"),
 				eventStyle.Render(icon), ui.StyleCCF(e.CCF), e.Name, eventStyle.Render(e.Event), daysPadded)
 		}
 		if wi < len(windows)-1 {

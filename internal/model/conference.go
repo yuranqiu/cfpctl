@@ -1,13 +1,16 @@
 package model
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // RollingReview describes an ARR-style rolling review process.
 type RollingReview struct {
 	Name              string   `yaml:"name"`               // e.g., "ACL Rolling Review"
-	URL               string   `yaml:"url,omitempty"`       // submission portal URL
+	URL               string   `yaml:"url,omitempty"`      // submission portal URL
 	CommitmentWindows []string `yaml:"commitment_windows"` // e.g., ["2026-01-15", "2026-02-15", ...]
-	Note              string   `yaml:"note,omitempty"`      // any special notes
+	Note              string   `yaml:"note,omitempty"`     // any special notes
 }
 
 // Conference represents an academic conference with its metadata and submission cycles.
@@ -53,10 +56,11 @@ type Cycle struct {
 
 // ParsedTrack is a Track with parsed time.Time values.
 type ParsedTrack struct {
-	Name         string
-	Abstract     *time.Time
-	Deadline     time.Time
-	Notification *time.Time
+	NotificationDateOnly bool
+	Name                 string
+	Abstract             *time.Time
+	Deadline             time.Time
+	Notification         *time.Time
 }
 
 // ParsedCycle is a Cycle with parsed time.Time values.
@@ -94,7 +98,7 @@ func ParseCycle(cyc Cycle) (ParsedCycle, error) {
 	for _, t := range effectiveTracks {
 		pt, err := ParseTrack(t)
 		if err != nil {
-			continue // skip invalid tracks
+			return pc, err
 		}
 		pc.Tracks = append(pc.Tracks, pt)
 	}
@@ -126,6 +130,7 @@ func ParseTrack(t Track) (ParsedTrack, error) {
 			return pt, err
 		}
 		pt.Notification = &nt
+		pt.NotificationDateOnly = len(t.Notification) == len("2006-01-02")
 	}
 
 	return pt, nil
@@ -155,7 +160,13 @@ func (c *Conference) NextDeadline(now time.Time) *ParsedTrack {
 // AllFutureDeadlines returns all future deadlines across all cycles and tracks, sorted by date.
 func (c *Conference) AllFutureDeadlines(now time.Time) []FutureDeadline {
 	var result []FutureDeadline
+	seen := make(map[string]int)
 	for _, cyc := range c.Cycles {
+		seen[cyc.Name]++
+		cycleName := cyc.Name
+		if seen[cyc.Name] > 1 {
+			cycleName = fmt.Sprintf("%s #%d", cyc.Name, seen[cyc.Name])
+		}
 		pc, err := ParseCycle(cyc)
 		if err != nil {
 			continue
@@ -163,7 +174,7 @@ func (c *Conference) AllFutureDeadlines(now time.Time) []FutureDeadline {
 		for _, t := range pc.Tracks {
 			if t.Deadline.After(now) {
 				result = append(result, FutureDeadline{
-					CycleName: pc.Name,
+					CycleName: cycleName,
 					TrackName: t.Name,
 					Track:     t,
 				})

@@ -2,6 +2,8 @@ package model
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -55,4 +57,18 @@ func FormatDuration(d time.Duration) string {
 		return fmt.Sprintf("%dd %02dh %02dm", days, hours, minutes)
 	}
 	return fmt.Sprintf("%dh %02dm", hours, minutes)
+}
+
+// ParseInterval accepts positive whole days, 30-day months and 365-day years.
+// Alarm intervals may also be given in hours.
+func ParseInterval(value string, allowHours bool) (time.Duration, error) {
+	s := strings.ToLower(strings.TrimSpace(value))
+	if len(s) >= 2 {
+		unit := map[byte]time.Duration{'h': time.Hour, 'd': 24 * time.Hour, 'm': 720 * time.Hour, 'y': 8760 * time.Hour}[s[len(s)-1]]
+		n, err := strconv.ParseUint(s[:len(s)-1], 10, 32)
+		if err == nil && n > 0 && unit > 0 && (allowHours || unit != time.Hour) && n <= uint64((1<<63-1)/unit) {
+			return time.Duration(n) * unit, nil
+		}
+	}
+	return 0, fmt.Errorf("invalid interval %q", value)
 }

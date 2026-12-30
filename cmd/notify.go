@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/cfpctl/cfpctl/internal/notify"
 	"github.com/cfpctl/cfpctl/internal/ui"
@@ -47,18 +49,19 @@ var notifySetupCmd = &cobra.Command{
 				ChatID:   chatID,
 				Enabled:  true,
 			}
-			fmt.Printf("%s Telegram configured (chat: %s)\n", ui.CheckStyle.Render("✓"), chatID)
 
 		case "webhook":
 			url, _ := cmd.Flags().GetString("url")
 			if url == "" {
 				return fmt.Errorf("--url is required")
 			}
+			if err := notify.ValidateWebhook(url); err != nil {
+				return err
+			}
 			cfg.Webhook = &notify.WebhookConfig{
 				URL:     url,
 				Enabled: true,
 			}
-			fmt.Printf("%s Webhook configured: %s\n", ui.CheckStyle.Render("✓"), url)
 
 		default:
 			return fmt.Errorf("unknown channel: %s (supported: telegram, webhook)", channel)
@@ -67,6 +70,7 @@ var notifySetupCmd = &cobra.Command{
 		if err := cfg.Save(); err != nil {
 			return fmt.Errorf("saving config: %w", err)
 		}
+		fmt.Println("Configured", channel)
 		return nil
 	},
 }
@@ -85,17 +89,14 @@ var notifyTestCmd = &cobra.Command{
 			Conference: "Test Conference",
 			Event:      "Paper Submission",
 			DaysLeft:   7,
+			Deadline:   time.Now().Add(7 * 24 * time.Hour),
 			CCF:        "A",
 		}
 
-		errs := cfg.Send(msg)
-		if len(errs) == 0 {
-			fmt.Println(ui.CheckStyle.Render("✓") + " Test notification sent successfully!")
-		} else {
-			for _, e := range errs {
-				fmt.Printf("%s %v\n", ui.CrossStyle.Render("✗"), e)
-			}
+		if err := errors.Join(cfg.Send(msg)...); err != nil {
+			return err
 		}
+		fmt.Println(ui.CheckStyle.Render("✓") + " Test notification sent successfully!")
 		return nil
 	},
 }
@@ -114,15 +115,15 @@ var notifyStatusCmd = &cobra.Command{
 		fmt.Println()
 
 		if cfg.Telegram != nil && cfg.Telegram.Enabled {
-			fmt.Printf("  %s Telegram: %s (chat: %s)\n",
-				ui.CheckStyle.Render("✓"), "enabled", cfg.Telegram.ChatID)
+			fmt.Printf("  %s Telegram: %s\n",
+				ui.CheckStyle.Render("✓"), "enabled")
 		} else {
 			fmt.Printf("  %s Telegram: not configured\n", ui.DimStyle.Render("○"))
 		}
 
 		if cfg.Webhook != nil && cfg.Webhook.Enabled {
-			fmt.Printf("  %s Webhook:  %s (%s)\n",
-				ui.CheckStyle.Render("✓"), "enabled", cfg.Webhook.URL)
+			fmt.Printf("  %s Webhook:  %s\n",
+				ui.CheckStyle.Render("✓"), "enabled")
 		} else {
 			fmt.Printf("  %s Webhook:  not configured\n", ui.DimStyle.Render("○"))
 		}

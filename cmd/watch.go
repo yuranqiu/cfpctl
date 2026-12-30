@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/cfpctl/cfpctl/internal/store"
 	"github.com/cfpctl/cfpctl/internal/ui"
@@ -51,7 +52,11 @@ var unwatchCmd = &cobra.Command{
 			return fmt.Errorf("loading watchlist: %w", err)
 		}
 
-		wl.Remove(args[0])
+		slug := strings.ToLower(strings.TrimSpace(args[0]))
+		if !wl.Contains(slug) {
+			return fmt.Errorf("not watching %s", slug)
+		}
+		wl.Remove(slug)
 		if err := wl.Save(); err != nil {
 			return fmt.Errorf("saving watchlist: %w", err)
 		}

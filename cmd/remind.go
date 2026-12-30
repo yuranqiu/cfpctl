@@ -55,6 +55,9 @@ var remindSetCmd = &cobra.Command{
 			return fmt.Errorf("loading reminders: %w", err)
 		}
 
+		if _, err := remind.ParseBefore(intervals); err != nil {
+			return err
+		}
 		cfg.Set(conf.Slug, intervals)
 		if err := cfg.Save(); err != nil {
 			return fmt.Errorf("saving reminders: %w", err)
@@ -80,7 +83,11 @@ var remindRemoveCmd = &cobra.Command{
 			return fmt.Errorf("loading reminders: %w", err)
 		}
 
-		cfg.Remove(args[0])
+		slug := strings.ToLower(strings.TrimSpace(args[0]))
+		if cfg.Get(slug) == nil {
+			return fmt.Errorf("no reminders for %s", slug)
+		}
+		cfg.Remove(slug)
 		if err := cfg.Save(); err != nil {
 			return fmt.Errorf("saving reminders: %w", err)
 		}
@@ -156,9 +163,9 @@ var remindCheckCmd = &cobra.Command{
 		type reminderHit struct {
 			ConfName string
 			Event    string
-			Date     time.Time
-			In       string
-			Urgent   bool
+
+			In     string
+			Urgent bool
 		}
 
 		var hits []reminderHit
@@ -169,7 +176,10 @@ var remindCheckCmd = &cobra.Command{
 				continue
 			}
 
-			durations := remind.ParseBefore(entry.Before)
+			durations, err := remind.ParseBefore(entry.Before)
+			if err != nil {
+				return err
+			}
 
 			for _, fd := range conf.AllFutureDeadlines(now) {
 				label := fd.CycleName
@@ -197,10 +207,10 @@ var remindCheckCmd = &cobra.Command{
 
 						hits = append(hits, reminderHit{
 							ConfName: conf.Name,
-							Event:    fmt.Sprintf("%s deadline", label),
-							Date:     fd.Track.Deadline,
-							In:       inStr,
-							Urgent:   urgent,
+							Event:    fmt.Sprintf("%s deadline %s, reminder", label, fd.Track.Deadline.Format(time.RFC3339)),
+
+							In:     inStr,
+							Urgent: urgent,
 						})
 					}
 				}

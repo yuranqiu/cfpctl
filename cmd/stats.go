@@ -5,7 +5,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/model"
 	"github.com/cfpctl/cfpctl/internal/store"
 	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
@@ -64,14 +63,14 @@ var statsCmd = &cobra.Command{
 			}
 
 			for _, fd := range c.AllFutureDeadlines(now) {
-				days := model.DaysRemaining(fd.Track.Deadline, now)
-				if days <= 30 {
+				remaining := fd.Track.Deadline.Sub(now)
+				if remaining <= 30*24*time.Hour {
 					deadlinesIn30Days++
 					if c.Rank.CCF == "A" {
 						ccfAIn30Days++
 					}
 				}
-				if days <= 90 {
+				if remaining <= 90*24*time.Hour {
 					deadlinesIn90Days++
 				}
 			}
@@ -120,6 +119,9 @@ var statsCmd = &cobra.Command{
 			fields = append(fields, fieldEntry{name, count})
 		}
 		sort.Slice(fields, func(i, j int) bool {
+			if fields[i].count == fields[j].count {
+				return fields[i].name < fields[j].name
+			}
 			return fields[i].count > fields[j].count
 		})
 		limit := 10

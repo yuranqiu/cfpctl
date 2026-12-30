@@ -1,10 +1,12 @@
 package remind
 
 import (
+	"github.com/cfpctl/cfpctl/internal/model"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/cfpctl/cfpctl/internal/local"
 	"gopkg.in/yaml.v3"
 )
 
@@ -12,6 +14,7 @@ const fileName = "reminders.yaml"
 
 // Config holds all reminder configurations.
 type Config struct {
+	before  []byte
 	path    string
 	Entries []Entry `yaml:"entries"`
 }
@@ -34,7 +37,7 @@ func configDir() (string, error) {
 func Load() (*Config, error) {
 	dir, err := configDir()
 	if err != nil {
-		return &Config{}, nil
+		return nil, err
 	}
 
 	cfg := &Config{path: filepath.Join(dir, fileName)}
@@ -46,6 +49,7 @@ func Load() (*Config, error) {
 		return cfg, err
 	}
 
+	cfg.before = data
 	if err := yaml.Unmarshal(data, &cfg.Entries); err != nil {
 		return cfg, err
 	}
@@ -54,16 +58,15 @@ func Load() (*Config, error) {
 
 // Save persists the reminder config to disk.
 func (cfg *Config) Save() error {
-	dir := filepath.Dir(cfg.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-
 	data, err := yaml.Marshal(cfg.Entries)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(cfg.path, data, 0o644)
+	if err := local.Replace(cfg.path, cfg.before, data); err != nil {
+		return err
+	}
+	cfg.before = data
+	return nil
 }
 
 // Set sets or updates reminders for a conference slug.
@@ -98,27 +101,14 @@ func (cfg *Config) Get(slug string) []string {
 	return nil
 }
 
-// ParseBefore parses a list of duration strings into time.Duration values.
-// Each string should be like "30d", "14d", "7d", "1d".
-func ParseBefore(before []string) []time.Duration {
+func ParseBefore(before []string) ([]time.Duration, error) {
 	var durations []time.Duration
 	for _, s := range before {
-		if len(s) < 2 {
-			continue
+		d, err := model.ParseInterval(s, true)
+		if err != nil {
+			return nil, err
 		}
-		n := 0
-		for _, ch := range s[:len(s)-1] {
-			if ch >= '0' && ch <= '9' {
-				n = n*10 + int(ch-'0')
-			}
-		}
-		unit := s[len(s)-1]
-		switch unit {
-		case 'd', 'D':
-			durations = append(durations, time.Duration(n)*24*time.Hour)
-		case 'h', 'H':
-			durations = append(durations, time.Duration(n)*time.Hour)
-		}
+		durations = append(durations, d)
 	}
-	return durations
+	return durations, nil
 }

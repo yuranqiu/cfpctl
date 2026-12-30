@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cfpctl/cfpctl/internal/model"
 )
@@ -17,6 +18,7 @@ type Event struct {
 	DTEnd       time.Time
 	URL         string
 	AlarmBefore []time.Duration
+	DateOnly    bool
 }
 
 // GenerateICS produces an iCalendar (RFC 5545) document from a list of events.
@@ -32,15 +34,35 @@ func GenerateICS(events []Event, calName string) string {
 		writeEvent(&b, e)
 	}
 	b.WriteString("END:VCALENDAR\r\n")
-	return b.String()
+	// RFC 5545 limits physical lines to 75 octets, including the continuation space.
+	var folded strings.Builder
+	for _, line := range strings.SplitAfter(b.String(), "\r\n") {
+		limit := 75
+		for len(line) > limit+2 {
+			n := limit
+			for !utf8.RuneStart(line[n]) {
+				n--
+			}
+			folded.WriteString(line[:n])
+			folded.WriteString("\r\n ")
+			line = line[n:]
+			limit = 74
+		}
+		folded.WriteString(line)
+	}
+	return folded.String()
 }
 
 func writeEvent(b *strings.Builder, e Event) {
 	b.WriteString("BEGIN:VEVENT\r\n")
 	b.WriteString(fmt.Sprintf("UID:%s\r\n", e.UID))
 	b.WriteString(fmt.Sprintf("DTSTAMP:%s\r\n", formatICSDateTime(time.Now().UTC())))
-	b.WriteString(fmt.Sprintf("DTSTART:%s\r\n", formatICSDateTime(e.DTStart.UTC())))
-	b.WriteString(fmt.Sprintf("DTEND:%s\r\n", formatICSDateTime(e.DTEnd.UTC())))
+	if e.DateOnly {
+		fmt.Fprintf(b, "DTSTART;VALUE=DATE:%s\r\n", e.DTStart.Format("20060102"))
+	} else {
+		b.WriteString(fmt.Sprintf("DTSTART:%s\r\n", formatICSDateTime(e.DTStart.UTC())))
+		b.WriteString(fmt.Sprintf("DTEND:%s\r\n", formatICSDateTime(e.DTEnd.UTC())))
+	}
 	b.WriteString(fmt.Sprintf("SUMMARY:%s\r\n", escapeICS(e.Summary)))
 	if e.Description != "" {
 		b.WriteString(fmt.Sprintf("DESCRIPTION:%s\r\n", escapeICS(e.Description)))
@@ -83,6 +105,7 @@ func formatICSDuration(d time.Duration) string {
 }
 
 func escapeICS(s string) string {
+	s = strings.ReplaceAll(s, "\r", "")
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `;`, `\;`)
 	s = strings.ReplaceAll(s, `,`, `\,`)
@@ -93,7 +116,7 @@ func escapeICS(s string) string {
 // ConferenceToEvents converts a conference's future deadlines into calendar events.
 func ConferenceToEvents(c *model.Conference, now time.Time, alarms []time.Duration) []Event {
 	var events []Event
-	fds := c.AllFutureDeadlines(now)
+	fds := c.AllFutureDeadlines(time.Time{})
 
 	for _, fd := range fds {
 		cycleLabel := fd.CycleName
@@ -107,7 +130,7 @@ func ConferenceToEvents(c *model.Conference, now time.Time, alarms []time.Durati
 		}
 
 		// Abstract deadline
-		if fd.Track.Abstract != nil {
+		if fd.Track.Abstract != nil && fd.Track.Abstract.After(now) {
 			events = append(events, Event{
 				UID:         fmt.Sprintf("%s-%s-abstract@cfpctl", c.Slug, sanitizeUID(fullLabel)),
 				Summary:     fmt.Sprintf("📝 %s %s — Abstract Deadline", c.Name, fullLabel),
@@ -119,24 +142,25 @@ func ConferenceToEvents(c *model.Conference, now time.Time, alarms []time.Durati
 			})
 		}
 
-		// Full paper deadline
-		events = append(events, Event{
-			UID:         fmt.Sprintf("%s-%s-deadline@cfpctl", c.Slug, sanitizeUID(fullLabel)),
-			Summary:     fmt.Sprintf("🚨 %s %s — Paper Deadline", c.Name, fullLabel),
-			Description: fmt.Sprintf("Full paper submission deadline for %s %s.\nHomepage: %s", c.Name, fullLabel, c.Homepage),
-			DTStart:     fd.Track.Deadline,
-			DTEnd:       fd.Track.Deadline.Add(1 * time.Hour),
-			URL:         c.Homepage,
-			AlarmBefore: alarms,
-		})
+		if fd.Track.Deadline.After(now) {
+			events = append(events, Event{
+				UID:         fmt.Sprintf("%s-%s-deadline@cfpctl", c.Slug, sanitizeUID(fullLabel)),
+				Summary:     fmt.Sprintf("🚨 %s %s — Paper Deadline", c.Name, fullLabel),
+				Description: fmt.Sprintf("Full paper submission deadline for %s %s.\nHomepage: %s", c.Name, fullLabel, c.Homepage),
+				DTStart:     fd.Track.Deadline,
+				DTEnd:       fd.Track.Deadline.Add(1 * time.Hour),
+				URL:         c.Homepage,
+				AlarmBefore: alarms,
+			})
 
-		// Notification
-		if fd.Track.Notification != nil {
+		}
+		if fd.Track.Notification != nil && (fd.Track.Notification.After(now) || fd.Track.NotificationDateOnly && fd.Track.Notification.Format("20060102") == now.Format("20060102")) {
 			events = append(events, Event{
 				UID:         fmt.Sprintf("%s-%s-notification@cfpctl", c.Slug, sanitizeUID(fullLabel)),
 				Summary:     fmt.Sprintf("📬 %s %s — Notification", c.Name, fullLabel),
 				Description: fmt.Sprintf("Notification date for %s %s.\nHomepage: %s", c.Name, fullLabel, c.Homepage),
 				DTStart:     *fd.Track.Notification,
+				DateOnly:    fd.Track.NotificationDateOnly,
 				DTEnd:       fd.Track.Notification.Add(1 * time.Hour),
 				URL:         c.Homepage,
 			})

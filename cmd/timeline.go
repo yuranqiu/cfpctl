@@ -43,8 +43,13 @@ var timelineCmd = &cobra.Command{
 
 		maxDays := 180
 		if within != "" {
-			maxDays = parseWithin(within)
+			maxDays, err = parseWithin(within)
+			if err != nil {
+				return err
+			}
 		}
+
+		limit := now.Add(time.Duration(maxDays) * 24 * time.Hour)
 
 		var events []timelineEvent
 		for _, c := range confs {
@@ -59,7 +64,7 @@ var timelineCmd = &cobra.Command{
 
 				if fd.Track.Abstract != nil && fd.Track.Abstract.After(now) {
 					days := model.DaysRemaining(*fd.Track.Abstract, now)
-					if days <= maxDays {
+					if !fd.Track.Abstract.After(limit) {
 						events = append(events, timelineEvent{
 							Date:     *fd.Track.Abstract,
 							Name:     prefix,
@@ -72,7 +77,7 @@ var timelineCmd = &cobra.Command{
 
 				if fd.Track.Deadline.After(now) {
 					days := model.DaysRemaining(fd.Track.Deadline, now)
-					if days <= maxDays {
+					if !fd.Track.Deadline.After(limit) {
 						events = append(events, timelineEvent{
 							Date:     fd.Track.Deadline,
 							Name:     prefix,

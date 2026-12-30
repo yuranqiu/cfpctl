@@ -4,16 +4,20 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/cfpctl/cfpctl/internal/local"
 	"gopkg.in/yaml.v3"
 )
 
 // Config holds notification settings.
 type Config struct {
+	before   []byte
 	path     string
 	Telegram *TelegramConfig `yaml:"telegram,omitempty"`
 	Webhook  *WebhookConfig  `yaml:"webhook,omitempty"`
@@ -35,13 +39,13 @@ type WebhookConfig struct {
 
 // Message represents a notification message.
 type Message struct {
-	Title       string    `json:"title"`
-	Conference  string    `json:"conference"`
-	Event       string    `json:"event"`
-	Deadline    time.Time `json:"deadline"`
-	DaysLeft    int       `json:"days_left"`
-	URL         string    `json:"url,omitempty"`
-	CCF         string    `json:"ccf,omitempty"`
+	Title      string    `json:"title"`
+	Conference string    `json:"conference"`
+	Event      string    `json:"event"`
+	Deadline   time.Time `json:"deadline"`
+	DaysLeft   int       `json:"days_left"`
+	URL        string    `json:"url,omitempty"`
+	CCF        string    `json:"ccf,omitempty"`
 }
 
 func configDir() (string, error) {
@@ -56,7 +60,7 @@ func configDir() (string, error) {
 func Load() (*Config, error) {
 	dir, err := configDir()
 	if err != nil {
-		return &Config{}, nil
+		return nil, err
 	}
 	cfg := &Config{path: filepath.Join(dir, "notify.yaml")}
 	data, err := os.ReadFile(cfg.path)
@@ -66,6 +70,7 @@ func Load() (*Config, error) {
 		}
 		return cfg, err
 	}
+	cfg.before = data
 	if err := yaml.Unmarshal(data, cfg); err != nil {
 		return cfg, err
 	}
@@ -74,19 +79,22 @@ func Load() (*Config, error) {
 
 // Save persists notification config to disk.
 func (cfg *Config) Save() error {
-	dir := filepath.Dir(cfg.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(cfg.path, data, 0o644)
+	if err := local.Replace(cfg.path, cfg.before, data); err != nil {
+		return err
+	}
+	cfg.before = data
+	return nil
 }
 
 // Send dispatches a notification through all enabled channels.
 func (cfg *Config) Send(msg Message) []error {
+	if (cfg.Telegram == nil || !cfg.Telegram.Enabled) && (cfg.Webhook == nil || !cfg.Webhook.Enabled) {
+		return []error{fmt.Errorf("no notification channel enabled")}
+	}
 	var errs []error
 
 	if cfg.Telegram != nil && cfg.Telegram.Enabled {
@@ -119,9 +127,9 @@ func sendTelegram(tg *TelegramConfig, msg Message) error {
 		return err
 	}
 
-	resp, err := http.Post(url, "application/json", bytes.NewReader(body))
+	resp, err := client.Post(url, "application/json", bytes.NewReader(body))
 	if err != nil {
-		return err
+		return fmt.Errorf("notification request failed")
 	}
 	defer resp.Body.Close()
 
@@ -139,19 +147,32 @@ func formatTelegramMessage(msg Message) string {
 		emoji = "⏰"
 	}
 
-	text := fmt.Sprintf("%s <b>%s</b>\n", emoji, msg.Title)
-	text += fmt.Sprintf("📋 %s — %s\n", msg.Conference, msg.Event)
+	text := fmt.Sprintf("%s <b>%s</b>\n", emoji, html.EscapeString(msg.Title))
+	text += fmt.Sprintf("📋 %s — %s\n", html.EscapeString(msg.Conference), html.EscapeString(msg.Event))
 	text += fmt.Sprintf("📆 Deadline: %s (%d days)\n", msg.Deadline.Format("2006-01-02"), msg.DaysLeft)
 	if msg.CCF != "" {
-		text += fmt.Sprintf("🏷 CCF: %s\n", msg.CCF)
+		text += fmt.Sprintf("🏷 CCF: %s\n", html.EscapeString(msg.CCF))
 	}
 	if msg.URL != "" {
-		text += fmt.Sprintf("🔗 <a href=\"%s\">Conference Page</a>\n", msg.URL)
+		text += fmt.Sprintf("🔗 <a href=\"%s\">Conference Page</a>\n", html.EscapeString(msg.URL))
 	}
 	return text
 }
 
+var client = &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func ValidateWebhook(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) {
+		return fmt.Errorf("webhook requires HTTPS or a loopback HTTP address")
+	}
+	return nil
+}
+
 func sendWebhook(wh *WebhookConfig, msg Message) error {
+	if err := ValidateWebhook(wh.URL); err != nil {
+		return err
+	}
 	body, err := json.Marshal(msg)
 	if err != nil {
 		return err
@@ -159,21 +180,20 @@ func sendWebhook(wh *WebhookConfig, msg Message) error {
 
 	req, err := http.NewRequest("POST", wh.URL, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return fmt.Errorf("invalid webhook address")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range wh.Headers {
 		req.Header.Set(k, v)
 	}
 
-	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("notification request failed")
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	return nil

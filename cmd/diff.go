@@ -7,10 +7,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/cfpctl/cfpctl/internal/model"
+	"github.com/cfpctl/cfpctl/internal/local"
 	"github.com/cfpctl/cfpctl/internal/store"
 	"github.com/cfpctl/cfpctl/internal/ui"
 	"github.com/spf13/cobra"
+	"sort"
 )
 
 // snapshotEntry stores a deadline snapshot for change detection.
@@ -28,7 +29,7 @@ var diffCmd = &cobra.Command{
 	Long: `Compare current deadlines against the last saved snapshot.
 
 Shows which conferences have changed their deadlines since you last ran
-'cfpctl diff' or 'cfpctl update'. This helps catch silent deadline changes.`,
+'cfpctl diff'. This helps catch silent deadline changes.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		s, err := store.New()
 		if err != nil {
@@ -37,7 +38,7 @@ Shows which conferences have changed their deadlines since you last ran
 
 		configDir, err := os.UserConfigDir()
 		if err != nil {
-			configDir = "."
+			return err
 		}
 		snapshotFile := filepath.Join(configDir, "cfpctl", "deadline_snapshot.json")
 
@@ -47,7 +48,10 @@ Shows which conferences have changed their deadlines since you last ran
 		current := buildSnapshot(s, now)
 
 		// Load previous snapshot
-		previous, err := loadSnapshot(snapshotFile)
+		raw, err := os.ReadFile(snapshotFile)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
 		if err != nil {
 			// No previous snapshot — save current and report
 			fmt.Println()
@@ -56,7 +60,7 @@ Shows which conferences have changed their deadlines since you last ran
 			fmt.Println(ui.MutedStyle.Render("No previous snapshot found."))
 			fmt.Println(ui.DimStyle.Render("Saving current deadlines as baseline."))
 			fmt.Println()
-			if err := saveSnapshot(snapshotFile, current); err != nil {
+			if err := saveSnapshot(snapshotFile, raw, current); err != nil {
 				return fmt.Errorf("saving snapshot: %w", err)
 			}
 			fmt.Printf("%s Baseline saved (%d deadlines)\n", ui.CheckStyle.Render("✓"), len(current))
@@ -66,7 +70,11 @@ Shows which conferences have changed their deadlines since you last ran
 		}
 
 		// Compare
-		changes := compareSnapshots(previous, current)
+		var previous []snapshotEntry
+		if err := json.Unmarshal(raw, &previous); err != nil {
+			return fmt.Errorf("reading baseline: %w", err)
+		}
+		changes := compareSnapshots(previous, current, now)
 
 		fmt.Println()
 		fmt.Println(ui.TitleStyle.Render("📊 Deadline Changes Detected"))
@@ -106,7 +114,7 @@ Shows which conferences have changed their deadlines since you last ran
 		}
 
 		// Save current as new baseline
-		if err := saveSnapshot(snapshotFile, current); err != nil {
+		if err := saveSnapshot(snapshotFile, raw, current); err != nil {
 			return fmt.Errorf("saving snapshot: %w", err)
 		}
 
@@ -149,31 +157,15 @@ func buildSnapshot(s *store.Store, now time.Time) []snapshotEntry {
 	return entries
 }
 
-func loadSnapshot(path string) ([]snapshotEntry, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var entries []snapshotEntry
-	if err := json.Unmarshal(data, &entries); err != nil {
-		return nil, err
-	}
-	return entries, nil
-}
-
-func saveSnapshot(path string, entries []snapshotEntry) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
+func saveSnapshot(path string, before []byte, entries []snapshotEntry) error {
 	data, err := json.MarshalIndent(entries, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	return local.Replace(path, before, data)
 }
 
-func compareSnapshots(prev, curr []snapshotEntry) []change {
+func compareSnapshots(prev, curr []snapshotEntry, now time.Time) []change {
 	prevMap := make(map[string]snapshotEntry)
 	for _, e := range prev {
 		prevMap[snapshotKey(e)] = e
@@ -197,6 +189,9 @@ func compareSnapshots(prev, curr []snapshotEntry) []change {
 		}
 
 		if p, ok := prevMap[key]; ok {
+			if p.Abstract != c.Abstract {
+				changes = append(changes, change{"changed", displayName, displayTrack + " abstract", formatDate(p.Abstract), formatDate(c.Abstract)})
+			}
 			if p.Deadline != c.Deadline {
 				changes = append(changes, change{
 					kind:    "changed",
@@ -219,6 +214,9 @@ func compareSnapshots(prev, curr []snapshotEntry) []change {
 	// Check for removed
 	for key, p := range prevMap {
 		if _, ok := currMap[key]; !ok {
+			if t, err := time.Parse(time.RFC3339, p.Deadline); err == nil && !t.After(now) {
+				continue
+			}
 			displayName := p.Slug
 			displayTrack := p.Track
 			if displayTrack == "" {
@@ -236,16 +234,19 @@ func compareSnapshots(prev, curr []snapshotEntry) []change {
 		}
 	}
 
+	sort.Slice(changes, func(i, j int) bool {
+		a, b := changes[i], changes[j]
+		if a.name == b.name {
+			return a.track < b.track
+		}
+		return a.name < b.name
+	})
 	return changes
 }
 
 func formatDate(iso string) string {
-	t, err := time.Parse(time.RFC3339, iso)
-	if err != nil {
-		return iso
+	if iso == "" {
+		return "—"
 	}
-	return t.Format("2006-01-02")
+	return iso
 }
-
-// Ensure model is used (for AllFutureDeadlines)
-var _ = (*model.Conference)(nil).AllFutureDeadlines

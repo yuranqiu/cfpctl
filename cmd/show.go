@@ -29,6 +29,9 @@ var showCmd = &cobra.Command{
 		year, _ := cmd.Flags().GetInt("year")
 		now := time.Now()
 
+		if cmd.Flags().Changed("year") && (year < 1 || year > 9999) {
+			return fmt.Errorf("invalid year")
+		}
 		if year > 0 {
 			printConferenceDetailByYear(conf, year)
 		} else {
@@ -47,7 +50,7 @@ func printConferenceDetail(c *model.Conference, now time.Time) {
 	sep := strings.Repeat("─", 50)
 
 	fmt.Println()
-	fmt.Println(ui.TitleStyle.Render(fmt.Sprintf("%s %d", strings.ToUpper(c.Name), nextYear(c, now))))
+	fmt.Println(ui.TitleStyle.Render(strings.ToUpper(c.Name)))
 	fmt.Println(ui.DimStyle.Render(sep))
 	fmt.Println()
 
@@ -74,7 +77,7 @@ func printConferenceDetail(c *model.Conference, now time.Time) {
 			nextWindows := []string{}
 			for _, w := range c.RollingReview.CommitmentWindows {
 				t, err := time.Parse("2006-01-02", w)
-				if err == nil && t.After(now) {
+				if err == nil && t.Format("2006-01-02") >= now.In(model.AoE).Format("2006-01-02") {
 					nextWindows = append(nextWindows, w)
 				}
 			}
@@ -187,13 +190,6 @@ func printTrackTimes(t model.ParsedTrack, now time.Time, isNext bool) {
 			ui.MutedStyle.Render("Notification"),
 			t.Notification.Format("2006-01-02"))
 	}
-}
-
-func nextYear(c *model.Conference, now time.Time) int {
-	if nd := c.NextDeadline(now); nd != nil {
-		return nd.Deadline.Year()
-	}
-	return now.Year() + 1
 }
 
 // printConferenceDetailByYear shows only cycles matching the specified year.

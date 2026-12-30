@@ -40,7 +40,7 @@ var listCmd = &cobra.Command{
 			name := ui.PadRight(c.Name, widths[0])
 			slug := ui.PadRight(c.Slug, widths[1])
 			ccfStyled := ui.StyleCCF(c.Rank.CCF)
-			ccfPadded := ui.PadRight(ccfStyled, widths[2]+len(ccfStyled)-len(c.Rank.CCF))
+			ccfPadded := ui.PadRight(ccfStyled, widths[2])
 			core := ui.PadRight(c.Rank.CORE, widths[3])
 			fieldsStr := ui.DimStyle.Render(strings.Join(c.Fields, ", "))
 

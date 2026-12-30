@@ -7,59 +7,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Register common aliases as hidden subcommands that delegate to the real command.
 func init() {
-	// up -> upcoming
-	upCmd := &cobra.Command{
-		Use:    "up",
-		Short:  "Alias for 'upcoming'",
-		Hidden: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return upcomingCmd.RunE(cmd, args)
-		},
-	}
-	upCmd.Flags().String("ccf", "", "Filter by CCF rank")
-	upCmd.Flags().String("field", "", "Filter by field")
-	upCmd.Flags().String("within", "", "Time window")
-	rootCmd.AddCommand(upCmd)
-
-	// tl -> timeline
-	tlCmd := &cobra.Command{
-		Use:    "tl",
-		Short:  "Alias for 'timeline'",
-		Hidden: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return timelineCmd.RunE(cmd, args)
-		},
-	}
-	tlCmd.Flags().String("ccf", "", "Filter by CCF rank")
-	tlCmd.Flags().String("field", "", "Filter by field")
-	tlCmd.Flags().String("within", "", "Time window")
-	rootCmd.AddCommand(tlCmd)
-
-	// s -> search
-	sCmd := &cobra.Command{
-		Use:    "s <keyword>",
-		Short:  "Alias for 'search'",
-		Hidden: true,
-		Args:   cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return searchCmd.RunE(cmd, args)
-		},
-	}
-	rootCmd.AddCommand(sCmd)
-
-	// w -> watch
-	wCmd := &cobra.Command{
-		Use:    "w <conference>",
-		Short:  "Alias for 'watch'",
-		Hidden: true,
-		Args:   cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return watchCmd.RunE(cmd, args)
-		},
-	}
-	rootCmd.AddCommand(wCmd)
+	upcomingCmd.Aliases = []string{"up"}
+	timelineCmd.Aliases = []string{"tl"}
+	searchCmd.Aliases = []string{"s"}
+	watchCmd.Aliases = []string{"w"}
 
 	// Shell completion help command
 	completionHelpCmd := &cobra.Command{

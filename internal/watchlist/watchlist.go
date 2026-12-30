@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/cfpctl/cfpctl/internal/local"
 	"gopkg.in/yaml.v3"
 )
 
@@ -11,6 +12,7 @@ const fileName = "watchlist.yaml"
 
 // WatchList manages the user's watched conferences.
 type WatchList struct {
+	before  []byte
 	path    string
 	Entries []Entry `yaml:"entries"`
 }
@@ -33,7 +35,7 @@ func configDir() (string, error) {
 func Load() (*WatchList, error) {
 	dir, err := configDir()
 	if err != nil {
-		return &WatchList{}, nil
+		return nil, err
 	}
 
 	wl := &WatchList{path: filepath.Join(dir, fileName)}
@@ -45,6 +47,7 @@ func Load() (*WatchList, error) {
 		return wl, err
 	}
 
+	wl.before = data
 	if err := yaml.Unmarshal(data, &wl.Entries); err != nil {
 		return wl, err
 	}
@@ -53,16 +56,15 @@ func Load() (*WatchList, error) {
 
 // Save persists the watchlist to disk.
 func (wl *WatchList) Save() error {
-	dir := filepath.Dir(wl.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-
 	data, err := yaml.Marshal(wl.Entries)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(wl.path, data, 0o644)
+	if err := local.Replace(wl.path, wl.before, data); err != nil {
+		return err
+	}
+	wl.before = data
+	return nil
 }
 
 // Add adds a conference slug to the watchlist. No-op if already present.

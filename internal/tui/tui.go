@@ -2,15 +2,17 @@ package tui
 
 import (
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/cfpctl/cfpctl/internal/model"
 	"github.com/cfpctl/cfpctl/internal/store"
 	"github.com/cfpctl/cfpctl/internal/watchlist"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // Styles
@@ -51,20 +53,22 @@ const (
 )
 
 type Model struct {
-	store      *store.Store
-	items      []confItem
-	filtered   []confItem
-	cursor     int
-	search     string
-	searching  bool
-	width      int
-	height     int
-	watchlist  *watchlist.WatchList
-	showDetail bool
-	detailConf *model.Conference
-	sortMode   sortMode
-	viewMode   viewMode
-	fieldFilter string
+	message      string
+	detailOffset int
+	fields       []string
+	items        []confItem
+	filtered     []confItem
+	cursor       int
+	search       string
+	searching    bool
+	width        int
+	height       int
+	watchlist    *watchlist.WatchList
+	showDetail   bool
+	detailConf   *model.Conference
+	sortMode     sortMode
+	viewMode     viewMode
+	fieldFilter  string
 }
 
 func NewModel() (Model, error) {
@@ -72,17 +76,28 @@ func NewModel() (Model, error) {
 	if err != nil {
 		return Model{}, err
 	}
-	wl, _ := watchlist.Load()
+	wl, err := watchlist.Load()
+	if err != nil {
+		return Model{}, fmt.Errorf("loading watchlist: %w", err)
+	}
 
 	m := Model{
-		store:     s,
+		sortMode:  sortByDeadline,
+		fields:    []string{""},
 		watchlist: wl,
 		width:     80,
 		height:    24,
 	}
 
 	now := time.Now()
+	seen := map[string]bool{}
 	for _, c := range s.All() {
+		for _, field := range c.Fields {
+			if !seen[field] {
+				seen[field] = true
+				m.fields = append(m.fields, field)
+			}
+		}
 		item := confItem{conf: c}
 		if nd := c.NextDeadline(now); nd != nil {
 			item.deadline = nd
@@ -90,7 +105,8 @@ func NewModel() (Model, error) {
 		}
 		m.items = append(m.items, item)
 	}
-	m.filtered = m.items
+	sort.Strings(m.fields)
+	m.applyFilter()
 
 	return m, nil
 }
@@ -107,6 +123,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		if msg.Type == tea.KeyCtrlC {
+			return m, tea.Quit
+		}
+		m.message = ""
 		if m.showDetail {
 			return m.updateDetail(msg)
 		}
@@ -120,16 +140,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "q", "ctrl+c":
+	case "q":
 		return m, tea.Quit
 	case "/":
 		m.searching = true
 		m.search = ""
+		m.applyFilter()
 		return m, nil
 	case "enter":
 		if len(m.filtered) > 0 {
 			m.detailConf = &m.filtered[m.cursor].conf
 			m.showDetail = true
+			m.detailOffset = 0
 		}
 		return m, nil
 	case "w":
@@ -140,7 +162,21 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			} else {
 				m.watchlist.Add(slug)
 			}
-			m.watchlist.Save()
+			if err := m.watchlist.Save(); err != nil {
+				m.message = "Cannot save watchlist: " + err.Error()
+				if wl, loadErr := watchlist.Load(); loadErr == nil {
+					m.watchlist = wl
+				} else if m.watchlist.Contains(slug) {
+					m.watchlist.Remove(slug)
+				} else {
+					m.watchlist.Add(slug)
+				}
+			}
+			if m.viewMode == viewWatchlist || m.message != "" {
+				cursor := m.cursor
+				m.applyFilter()
+				m.cursor = max(0, min(cursor, len(m.filtered)-1))
+			}
 		}
 		return m, nil
 	case "tab":
@@ -159,7 +195,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "f":
 		// Quick field filter cycle
-		fields := []string{"", "ai", "security", "software", "systems", "database", "network", "hci", "theory"}
+		fields := m.fields
 		idx := 0
 		for i, f := range fields {
 			if f == m.fieldFilter {
@@ -181,7 +217,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "g":
 		m.cursor = 0
 	case "G":
-		m.cursor = len(m.filtered) - 1
+		m.cursor = max(0, len(m.filtered)-1)
 	}
 	return m, nil
 }
@@ -190,22 +226,21 @@ func (m Model) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.searching = false
-		if m.search == "" {
-			m.filtered = m.items
-			m.cursor = 0
-		}
+		m.search = ""
+		m.applyFilter()
 		return m, nil
 	case "enter":
 		m.searching = false
 		return m, nil
 	case "backspace":
 		if len(m.search) > 0 {
-			m.search = m.search[:len(m.search)-1]
+			_, size := utf8.DecodeLastRuneInString(m.search)
+			m.search = m.search[:len(m.search)-size]
 			m.applyFilter()
 		}
 	default:
-		if len(msg.String()) == 1 {
-			m.search += msg.String()
+		if msg.Type == tea.KeyRunes || msg.Type == tea.KeySpace {
+			m.search += string(msg.Runes)
 			m.applyFilter()
 		}
 	}
@@ -214,6 +249,10 @@ func (m Model) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
+	case "j", "down":
+		m.detailOffset = min(m.detailOffset+1, max(0, strings.Count(m.renderDetail(), "\n")+2-m.height))
+	case "k", "up":
+		m.detailOffset = max(0, m.detailOffset-1)
 	case "q", "esc", "backspace":
 		m.showDetail = false
 		m.detailConf = nil
@@ -271,18 +310,16 @@ func (m *Model) applyFilter() {
 func (m *Model) applySort() {
 	switch m.sortMode {
 	case sortByName:
-		// Already sorted by name from initial load
+		sort.Slice(m.filtered, func(i, j int) bool {
+			return strings.ToLower(m.filtered[i].conf.Name) < strings.ToLower(m.filtered[j].conf.Name)
+		})
 	case sortByDeadline:
 		sort.Slice(m.filtered, func(i, j int) bool {
-			di := 99999
-			dj := 99999
-			if m.filtered[i].deadline != nil {
-				di = m.filtered[i].daysLeft
+			a, b := m.filtered[i], m.filtered[j]
+			if a.deadline == nil {
+				return false
 			}
-			if m.filtered[j].deadline != nil {
-				dj = m.filtered[j].daysLeft
-			}
-			return di < dj
+			return b.deadline == nil || a.deadline.Deadline.Before(b.deadline.Deadline)
 		})
 	case sortByCCF:
 		sort.Slice(m.filtered, func(i, j int) bool {
@@ -311,9 +348,20 @@ func ccfRank(r string) int {
 
 func (m Model) View() string {
 	if m.showDetail && m.detailConf != nil {
-		return m.renderDetail()
+		lines := strings.Split(m.renderDetail(), "\n")
+		height := max(1, m.height-1)
+		start := min(m.detailOffset, max(0, len(lines)-height))
+		return m.fit(strings.Join(lines[start:min(len(lines), start+height)], "\n") + "\n[↑/↓] Scroll  [Esc/q] Back")
 	}
-	return m.renderList()
+	return m.fit(m.renderList())
+}
+
+func (m Model) fit(content string) string {
+	lines := strings.Split(content, "\n")
+	for i, line := range lines {
+		lines[i] = ansi.Truncate(line, max(1, m.width), "…")
+	}
+	return strings.Join(lines[:min(len(lines), max(1, m.height))], "\n")
 }
 
 func (m Model) renderList() string {
@@ -324,7 +372,9 @@ func (m Model) renderList() string {
 	b.WriteString("\n")
 
 	// Search bar / filter info
-	if m.searching {
+	if m.message != "" {
+		b.WriteString(urgentStyle.Render(m.message))
+	} else if m.searching {
 		b.WriteString(searchStyle.Render(fmt.Sprintf("  🔍 %s█", m.search)))
 	} else {
 		b.WriteString(dimStyle.Render("  [/] Search  [Enter] Detail  [w] Watch  [Tab] View  [s] Sort  [f] Field  [q] Quit"))
@@ -335,6 +385,9 @@ func (m Model) renderList() string {
 	var statusParts []string
 	if m.viewMode == viewWatchlist {
 		statusParts = append(statusParts, "👁 Watchlist")
+	}
+	if m.search != "" && !m.searching {
+		statusParts = append(statusParts, "/"+m.search)
 	}
 	if m.fieldFilter != "" {
 		statusParts = append(statusParts, fmt.Sprintf("📂 %s", m.fieldFilter))
@@ -349,9 +402,7 @@ func (m Model) renderList() string {
 
 	// List
 	listHeight := m.height - 6
-	if listHeight < 5 {
-		listHeight = 5
-	}
+	listHeight = max(1, listHeight)
 
 	startIdx := 0
 	if m.cursor >= listHeight {
@@ -448,7 +499,6 @@ func (m Model) renderDetail() string {
 		b.WriteString("\n")
 	}
 
-	b.WriteString(helpStyle.Render("  [Esc/q] Back"))
 	return b.String()
 }
 

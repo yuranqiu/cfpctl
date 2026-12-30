@@ -79,11 +79,10 @@ var watchlistCmd = &cobra.Command{
 					eventLabel += " sub"
 				}
 
-				if fd.Track.Abstract != nil {
+				if fd.Track.Abstract != nil && fd.Track.Abstract.After(now) {
 					days := model.DaysRemaining(*fd.Track.Abstract, now)
-					daysStr := fmt.Sprintf("%dd", days)
 					styledDays := ui.StyleDaysLeft(days)
-					daysPadded := ui.PadRight(styledDays, widths[3]+len(styledDays)-len(daysStr))
+					daysPadded := ui.PadRight(styledDays, widths[3])
 
 					absEvent := eventLabel
 					if fd.TrackName != "" {
@@ -92,11 +91,8 @@ var watchlistCmd = &cobra.Command{
 						absEvent = fd.CycleName + " abs"
 					}
 
-					absName := ""
-					if !printedName {
-						absName = conf.Name
-						printedName = true
-					}
+					absName := nameDisplay
+					nameDisplay = ""
 
 					fmt.Printf("%s  %s  %s  %s\n",
 						ui.PadRight(absName, widths[0]),
@@ -107,9 +103,8 @@ var watchlistCmd = &cobra.Command{
 				}
 
 				days := model.DaysRemaining(fd.Track.Deadline, now)
-				daysStr := fmt.Sprintf("%dd", days)
 				styledDays := ui.StyleDaysLeft(days)
-				daysPadded := ui.PadRight(styledDays, widths[3]+len(styledDays)-len(daysStr))
+				daysPadded := ui.PadRight(styledDays, widths[3])
 
 				fmt.Printf("%s  %s  %s  %s\n",
 					ui.PadRight(nameDisplay, widths[0]),

@@ -88,10 +88,11 @@ func SectionHeader(title string) string {
 
 // PadRight pads a string to the given width with spaces.
 func PadRight(s string, width int) string {
-	if len(s) >= width {
+	n := lipgloss.Width(s)
+	if n >= width {
 		return s
 	}
-	return s + strings.Repeat(" ", width-len(s))
+	return s + strings.Repeat(" ", width-n)
 }
 
 // TableRow renders a single table row with column widths.
